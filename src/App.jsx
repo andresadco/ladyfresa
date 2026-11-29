@@ -1146,9 +1146,10 @@ export default function App(){
             </button>
 
             <FL>Cajas por sucursal</FL>
+            {hayG2&&<div style={{fontSize:11,color:GRIS_MED,margin:"-2px 0 8px"}}>Condesa (Groventia Group) no entra aquí: su fresa sale cortada del CEDIS y se le cobra por caja desde la app de inventario.</div>}
             {sucActivas.length===0
               ?<div style={{background:"#FFEBEE",borderRadius:12,padding:"10px 14px",fontSize:12,color:"#C62828",fontWeight:600}}>No hay sucursales activas</div>
-              :sucActivas.map(s=>{
+              :sucActivas.filter(s=>empresaDe(s)!=="G2").map(s=>{
                 const n=cajasSucLinea(l,s.id);
                 return(
                   <div key={s.id} style={{display:"flex",alignItems:"center",gap:10,background:n>0?(s.color||ROSA)+"10":GRIS_LIGHT,
