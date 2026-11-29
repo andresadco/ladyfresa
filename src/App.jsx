@@ -251,6 +251,7 @@ export default function App(){
     setSucursalActiva(null);
   };
   const hayG2=sucursalesRaw.some(s=>empresaDe(s)==="G2");
+  const hayG2Activa=sucursalesRaw.some(s=>empresaDe(s)==="G2"&&s.activa!==false);
   const sucursales=sucursalesRaw.filter(s=>empresaDe(s)===empresaActiva);
   const idsEmpresa=new Set(sucursales.map(s=>s.id));
   const deEmpresa=(x)=>idsEmpresa.has(x.sucursal_id);
@@ -265,6 +266,14 @@ export default function App(){
   },[sucursalesRaw,empresaActiva,sucursalActiva]);
   const[loading,setLoading]=useState(true);
   const[usuarioActual,setUsuarioActual]=useState(null);
+  // El equipo solo puede cambiar de empresa cuando Groventia Group ya tiene una tienda activa;
+  // dirección (quien administra sucursales) siempre puede, para ver lo de las tiendas por abrir.
+  const puedeEmpresa=hayG2&&(hayG2Activa||PUEDE_ADMIN_SUC.includes(usuarioActual));
+  // Si alguien del equipo quedó en una empresa sin tiendas activas, regresarlo a Groventia 1:
+  // si no, la pantalla se queda vacía y sin forma de volver.
+  useEffect(()=>{
+    if(usuarioActual&&empresaActiva!=="G1"&&sucursalesRaw.length>0&&!puedeEmpresa)setEmpresaActiva("G1");
+  },[usuarioActual,sucursalesRaw,empresaActiva,puedeEmpresa]);
   const[sesionOk,setSesionOk]=useState(null); // null = revisando · false = sin sesión · true = con sesión
   const[equipoLogin,setEquipoLogin]=useState(EQUIPO.filter(n=>n!=="Nueva"));
   const[pinMsg,setPinMsg]=useState("");
@@ -2716,7 +2725,7 @@ export default function App(){
         puedeAdmin={PUEDE_ADMIN_SUC.includes(usuarioActual)}
         onAdmin={()=>setView("admin-sucursales")}
         onAdminCat={PUEDE_ADMIN_CAT.includes(usuarioActual)?()=>setView("admin-categorias"):null}
-        hayG2={hayG2} empresaActiva={empresaActiva} setEmpresaActiva={setEmpresaActiva}/>
+        hayG2={puedeEmpresa} empresaActiva={empresaActiva} setEmpresaActiva={setEmpresaActiva}/>
 
       <div style={S.hero}>
         <div style={S.heroDate}>{new Date().toLocaleDateString("es-MX",{weekday:"long",day:"numeric",month:"long"})}</div>
@@ -2837,7 +2846,7 @@ const EMPRESAS={G1:"Groventia 1",G2:"Groventia Group"};
 function empresaDe(s){return s?.empresa||"G1";}
 function SucursalBar({sucursales,sucursalActiva,setSucursalActiva,puedeAdmin,onAdmin,onAdminCat,hayG2,empresaActiva,setEmpresaActiva}){
   const activas=sucursales.filter(s=>s.activa!==false);
-  if(activas.length===0&&!puedeAdmin)return null;
+  if(activas.length===0&&!puedeAdmin&&!hayG2)return null;
   return(
     <>
     {hayG2&&(
