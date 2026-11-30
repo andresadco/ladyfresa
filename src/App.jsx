@@ -6,8 +6,10 @@ const SUPABASE_URL = "https://tnspshptvqvhhwwckzcc.supabase.co";
 const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRuc3BzaHB0dnF2aGh3d2NremNjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIyOTE4MzYsImV4cCI6MjA4Nzg2NzgzNn0.VYO6LMiRfv9pTCO-jRrz4ph2S_uKgX-kqYRCyVKCwdU";
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
-const ROSA="#E8175D",ROSA_DARK="#C0134E",ROSA_BG="#FFF5F8",BLANCO="#FFFFFF";
-const GRIS_DARK="#1A1A1A",GRIS_MED="#4A4A4A",GRIS_LIGHT="#F5F5F5",GRIS_TEXT="#888";
+const ROSA="#A6182E",ROSA_DARK="#672626",ROSA_BG="#FDF6F7",BLANCO="#FFFFFF";
+// Marca Lady Fresa: vino, líneas rosadas, Lilita One para títulos y DM Sans para texto
+const LINEA="#F3D9DF",LINEA2="#EAC6CE",LILITA="'Lilita One','DM Sans',system-ui,sans-serif";
+const GRIS_DARK="#1A0508",GRIS_MED="#6E4A51",GRIS_LIGHT="#FBF1F3",GRIS_TEXT="#8F6A71";
 const VERDE="#2E7D32",VERDE_BG="#E8F5E9",AMBAR="#F57F17",AMBAR_BG="#FFF8E1";
 const AZUL="#1565C0",AZUL_BG="#E3F2FD";
 
@@ -61,7 +63,7 @@ const PERFILES_TARJETA=[
 const SUC_COLORS=["#E8175D","#1565C0","#2E7D32","#F57F17","#6A1B9A","#00838F","#5D4037","#C62828"];
 const SUC_EMOJIS=["🍓","🍦","🧁","🍰","🥐","🍪","🍨","🍫"];
 
-const todayISO=()=>new Date().toISOString().slice(0,10);
+const todayISO=()=>new Date().toLocaleDateString("en-CA",{timeZone:"America/Mexico_City"});
 const fmtMXN=(n)=>n!=null?`$${Number(n).toLocaleString("es-MX")}`:"—";
 const monthKey=(d)=>d?.slice(0,7)??"";
 const monthLabel=(k)=>{
@@ -327,6 +329,8 @@ export default function App(){
   const[vSaved,setVSaved]=useState(false);
   const[rSaved,setRSaved]=useState(false);
   const[catErr,setCatErr]=useState(false);
+  const[abre,setAbre]=useState(null); // sección abierta en Nuevo gasto: cat | pago | fecha | quien | nota
+  const[llenado,setLlenado]=useState(false); // el proveedor llenó categoría y pago
   const[uploadingFoto,setUploadingFoto]=useState(false);
   const[pagoForm,setPagoForm]=useState(null); // {id, forma, fecha, nota}
   const[corteForm,setCorteForm]=useState(null); // {prov, ids, forma, fecha} — liquidar el corte semanal de un proveedor de fresa
@@ -480,7 +484,7 @@ export default function App(){
     if(e){setError("Error: "+e.message);return;}
     await fetchG();
     setSaved(true);
-    setTimeout(()=>{setSaved(false);setEditandoId(null);setForm(FORM0);setView("inicio");},1200);
+    setTimeout(()=>{setSaved(false);setEditandoId(null);setForm(FORM0);setAbre(null);setLlenado(false);setView("inicio");},1200);
   });
 
   // ── COMPRA DE FRESA ───────────────────────────────────────────────────────
@@ -814,9 +818,8 @@ export default function App(){
 
   if(loading)return(
     <div style={{display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",minHeight:"100vh",background:ROSA}}>
-      <div style={{fontSize:56,marginBottom:16}}>🍓</div>
-      <div style={{fontSize:22,fontWeight:900,color:BLANCO}}>Lady Fresa</div>
-      <div style={{fontSize:13,color:"rgba(255,255,255,0.7)",marginTop:8}}>Conectando…</div>
+      <img src="/logo-blanco.png" alt="Lady Fresa" style={{height:92,width:"auto",marginBottom:14}}/>
+      <div style={{fontSize:13,color:"rgba(255,255,255,0.75)",fontFamily:"'DM Sans',system-ui,sans-serif"}}>Conectando…</div>
     </div>
   );
 
@@ -824,40 +827,37 @@ export default function App(){
   // PANTALLA: SELECCIONAR USUARIO
   // ══════════════════════════════════════════════════════════════════════════
   if(!usuarioActual)return(
-    <div style={{display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",minHeight:"100vh",background:`linear-gradient(160deg,${ROSA},${ROSA_DARK})`,padding:24}}>
-      <div style={{fontSize:56,marginBottom:8}}>🍓</div>
-      <div style={{fontSize:26,fontWeight:900,color:BLANCO,marginBottom:4}}>Lady Fresa</div>
-      <div style={{fontSize:14,color:"rgba(255,255,255,0.7)",marginBottom:36}}>¿Quién eres?</div>
-      <div style={{width:"100%",maxWidth:320,display:"flex",flexDirection:"column",gap:12}}>
-        {equipoLogin.map(nombre=>(
-          <button key={nombre} onClick={()=>{setPinUsuario(nombre);setPinInput("");setPinError(false);setPinMsg("");}}
-            style={{width:"100%",padding:"16px 0",borderRadius:16,
-              border:nombre==="Apolo"?"2px solid #FFD700":"2px solid rgba(255,255,255,0.6)",
-              background:nombre==="Apolo"?"rgba(255,215,0,0.2)":"rgba(255,255,255,0.25)",
-              color:BLANCO,fontSize:17,fontWeight:800,
-              cursor:"pointer",fontFamily:"inherit",backdropFilter:"blur(8px)",
-              letterSpacing:0.3}}>
-            {nombre==="Apolo"?"🧑 ":"🔒 "}{nombre}{nombre==="Apolo"?" (Recolector)":""}
-          </button>
-        ))}
+    <div style={{display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",minHeight:"100vh",background:ROSA,padding:24,fontFamily:"'DM Sans',system-ui,sans-serif"}}>
+      <img src="/logo-blanco.png" alt="Lady Fresa" style={{height:96,width:"auto",marginBottom:6}}/>
+      <div style={{fontSize:14,fontWeight:600,color:"#FAD3DB",marginBottom:34}}>Gastos y efectivo</div>
+      <div style={{width:"100%",maxWidth:340}}>
+        <div style={{fontSize:13,fontWeight:600,color:"#FAD3DB",marginBottom:8}}>¿Quién eres?</div>
+        <div style={{display:"grid",gridTemplateColumns:equipoLogin.length<=3?`repeat(${Math.max(1,equipoLogin.length)},minmax(0,1fr))`:"repeat(2,minmax(0,1fr))",gap:8}}>
+          {equipoLogin.map(nombre=>(
+            <button key={nombre} onClick={()=>{setPinUsuario(nombre);setPinInput("");setPinError(false);setPinMsg("");}}
+              style={{minHeight:56,borderRadius:14,border:"none",background:"rgba(255,255,255,0.14)",
+                color:BLANCO,fontSize:15,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>
+              {nombre==="Andres"?"Andrés":nombre}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* PANTALLA PIN */}
       {pinUsuario&&(
         <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.6)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:200,padding:24}}>
           <div style={{background:BLANCO,borderRadius:24,padding:"32px 24px",width:"100%",maxWidth:320,textAlign:"center",boxShadow:"0 20px 60px rgba(0,0,0,0.3)"}}>
-            <div style={{fontSize:40,marginBottom:8}}>🔒</div>
-            <div style={{fontSize:18,fontWeight:900,color:GRIS_DARK,marginBottom:4}}>Código de acceso</div>
-            <div style={{fontSize:13,color:GRIS_TEXT,marginBottom:24}}>Ingresa el PIN de <strong>{pinUsuario}</strong></div>
+            <div style={{fontFamily:LILITA,fontSize:22,color:ROSA_DARK,marginBottom:4}}>Tu PIN</div>
+            <div style={{fontSize:13,color:GRIS_MED,marginBottom:24}}>Entra como <strong>{pinUsuario==="Andres"?"Andrés":pinUsuario}</strong></div>
             {/* Mostrar puntos */}
             <div style={{display:"flex",justifyContent:"center",gap:14,marginBottom:24}}>
               {[0,1,2,3].map(i=>(
                 <div key={i} style={{width:16,height:16,borderRadius:"50%",
-                  background:pinInput.length>i?ROSA:"#E0E0E0",
+                  background:pinInput.length>i?ROSA:LINEA2,
                   transition:"background 0.15s"}}/>
               ))}
             </div>
-            {pinError&&<div style={{fontSize:12,color:"#E53935",fontWeight:700,marginBottom:12}}>{pinMsg||"❌ PIN incorrecto, intenta de nuevo"}</div>}
+            {pinError&&<div style={{fontSize:12,color:"#E53935",fontWeight:700,marginBottom:12}}>{(pinMsg||"PIN incorrecto, intenta de nuevo").replace("❌ ","")}</div>}
             {pinBusy&&<div style={{fontSize:12,color:GRIS_TEXT,marginBottom:12}}>Revisando…</div>}
             {/* Teclado numérico */}
             <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:10,marginBottom:12}}>
@@ -870,8 +870,8 @@ export default function App(){
                     if(nuevo.length===4)entrarConPin(pinUsuario,nuevo);
                   }
                 }}
-                  style={{padding:"18px 0",borderRadius:14,border:"1.5px solid #E8E8E8",
-                    background:k===""?"transparent":GRIS_LIGHT,fontSize:20,fontWeight:700,
+                  style={{padding:"16px 0",borderRadius:14,border:`1.5px solid ${LINEA}`,
+                    background:k===""?"transparent":GRIS_LIGHT,fontSize:22,fontFamily:k==="⌫"?"inherit":LILITA,fontWeight:k==="⌫"?700:400,
                     color:GRIS_DARK,cursor:k===""?"default":"pointer",fontFamily:"inherit",
                     opacity:k===""?0:1}}>
                   {k}
@@ -895,172 +895,214 @@ export default function App(){
   if(view==="papelera")return(
     <Papelera sb={sb} onBack={()=>setView("inicio")} onRecuperar={recuperarGasto} mkSucLabel={mkSucLabel} cats={cats}/>
   );
-  if(view==="nuevo")return(
-    <Screen title={editandoId?"Editar Gasto":"Nuevo Gasto"}
-      onBack={()=>{setEditandoId(null);setForm(FORM0);setView("inicio");}}>
+  if(view==="nuevo"){
+    const hoyISO=todayISO(),ayerISO=yesterdayISO();
+    const catObj=cats.find(c=>c.id===form.cat)||null;
+    const catsVis=cats.filter(c=>c.id===form.cat||(c.activa!==false&&(c.sucursal_id==null||c.sucursal_id===form.sucursal_id)));
+    // Proveedores más usados (sin las compras de fresa, que tienen su propia pantalla)
+    const freq=(()=>{const m={};gastosRaw.forEach(g=>{if(!g.concepto||g.grupo)return;const k=g.concepto.trim();if(k)m[k]=(m[k]||0)+1;});
+      return Object.entries(m).sort((a,b)=>b[1]-a[1]).map(x=>x[0]);})();
+    const q=(form.concepto||"").trim().toLowerCase();
+    const sugs=(q?freq.filter(c=>c.toLowerCase().includes(q)&&c.toLowerCase()!==q):freq).slice(0,4);
+    // Al elegir proveedor se propone lo último que se le registró: categoría y forma de pago
+    const aplicarProveedor=(nombre)=>{
+      const k=nombre.trim().toLowerCase();
+      const prev=gastosRaw.filter(g=>!g.grupo&&g.concepto&&g.concepto.trim().toLowerCase()===k)
+        .sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||"")||(b.id-a.id))[0];
+      setForm(f=>({...f,concepto:nombre,...(prev?{
+        cat:cats.some(c=>c.id===prev.cat&&c.activa!==false)?prev.cat:f.cat,
+        forma:FORMA_OPTS.includes(prev.forma)?prev.forma:f.forma,
+        tipo_pago:prev.tipo_pago||f.tipo_pago,
+        dias_credito:prev.dias_credito?String(prev.dias_credito):"",
+      }:{})}));
+      if(prev){setLlenado(true);setCatErr(false);}
+    };
+    const quienTxt=usuarioActual==="Apolo"?"Apolo":(form.quien||usuarioActual||"");
+    const pagoTxt=form.forma+(form.tipo_pago==="credito"?" · a crédito":form.tipo_pago==="cuenta"?" · a cuenta":"");
+    const fechaTxt=form.fecha===hoyISO?"Hoy":form.fecha===ayerISO?"Ayer":"";
+    const fechaLarga=form.fecha?new Date(form.fecha+"T12:00:00").toLocaleDateString("es-MX",{weekday:"long",day:"numeric",month:"short"}):"";
+    const falta=!form.monto?"Pon el monto":!form.sucursal_id?"Elige la tienda":!form.concepto?"Pon a quién se le pagó":!form.cat?"Elige la categoría":null;
+    const cerrar=()=>{setEditandoId(null);setForm(FORM0);setAbre(null);setLlenado(false);setView("inicio");};
+    const btnOp=(sel)=>({minHeight:46,padding:"0 12px",borderRadius:12,border:`1.5px solid ${sel?ROSA:LINEA2}`,background:sel?ROSA:BLANCO,
+      color:sel?BLANCO:GRIS_DARK,fontSize:13.5,fontWeight:700,cursor:"pointer",fontFamily:"inherit"});
+    const etq={fontSize:12.5,fontWeight:600,color:GRIS_MED,marginBottom:6};
+    const Fila=({k,nombre,valor,alerta,ultima})=>(
+      <button onClick={()=>setAbre(abre===k?null:k)}
+        style={{width:"100%",display:"flex",alignItems:"center",gap:10,background:BLANCO,border:"none",
+          borderBottom:ultima&&abre!==k?"none":`1px solid ${LINEA}`,padding:"0 14px",minHeight:52,textAlign:"left",cursor:"pointer",fontFamily:"inherit"}}>
+        <span style={{width:78,fontSize:12.5,fontWeight:600,color:GRIS_MED}}>{nombre}</span>
+        <span style={{flex:1,fontSize:14.5,fontWeight:700,color:alerta?ROSA:GRIS_DARK}}>{valor}</span>
+        <span style={{fontSize:12.5,fontWeight:700,color:ROSA}}>{abre===k?"Listo":"Cambiar"}</span>
+      </button>
+    );
+    return(
+      <div style={{...S.root,paddingBottom:130}}>
+        <div style={S.screenHeader}>
+          <button onClick={cerrar} style={{background:"none",border:"none",color:ROSA,fontSize:14,fontWeight:700,cursor:"pointer",fontFamily:"inherit",minHeight:44,padding:0}}>Cancelar</button>
+          <div style={S.screenTitle}>{editandoId?"Editar gasto":"Nuevo gasto"}</div>
+          <div style={{width:62}}/>
+        </div>
 
-      <FL>📍 Sucursal *</FL>
-      <SucursalChips sucursales={sucActivas} value={form.sucursal_id}
-        onChange={(id)=>setForm(f=>({...f,sucursal_id:id}))}/>
+        <div style={{padding:"14px 18px 0",textAlign:"center"}}>
+          <label htmlFor="g-monto" style={{fontSize:12.5,fontWeight:600,color:GRIS_MED}}>¿Cuánto fue?</label>
+          <div style={{display:"flex",justifyContent:"center",alignItems:"baseline",gap:4,marginTop:2}}>
+            <span style={{fontFamily:LILITA,fontSize:30,color:"#C58E99"}}>$</span>
+            <input id="g-monto" type="number" inputMode="decimal" placeholder="0" value={form.monto}
+              onChange={e=>setForm(f=>({...f,monto:e.target.value}))}
+              style={{width:170,border:"none",background:"transparent",textAlign:"center",fontFamily:LILITA,fontSize:54,color:ROSA_DARK,outline:"none",padding:0}}/>
+          </div>
+          {form.cat&&form.monto&&esInusual(form.cat,parseFloat(form.monto))&&(
+            <div style={{fontSize:12.5,fontWeight:700,color:ROSA,marginTop:2}}>Es bastante más de lo normal en esta categoría. Revisa el monto.</div>
+          )}
+        </div>
 
-      <FL>Fecha</FL>
-      <input type="date" style={S.input} value={form.fecha} onChange={e=>setForm(f=>({...f,fecha:e.target.value}))}/>
+        <div style={{padding:"14px 18px 0"}}>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline"}}>
+            <div style={etq}>¿De qué tienda?</div>
+            {!form.sucursal_id&&<div style={{fontSize:12,fontWeight:700,color:ROSA}}>Se elige siempre</div>}
+          </div>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:8}}>
+            {sucActivas.map(s=>(
+              <button key={s.id} onClick={()=>setForm(f=>({...f,sucursal_id:s.id}))} style={btnOp(form.sucursal_id===s.id)}>
+                {s.nombre}{empresaDe(s)!=="G1"?" · Group":""}
+              </button>
+            ))}
+          </div>
+        </div>
 
-      <FL>{catErr?<span style={{color:"#E53935"}}>Categoría * ← elige una</span>:"Categoría *"}</FL>
-      <div style={{...S.catGrid,border:catErr?"2px solid #E53935":"none",borderRadius:14,padding:catErr?6:0}}>
-        {cats.filter(c=>c.id===form.cat||(c.activa!==false&&(c.sucursal_id==null||c.sucursal_id===form.sucursal_id))).map(c=>(
-          <button key={c.id} onClick={()=>{setForm(f=>({...f,cat:c.id}));setCatErr(false);}}
-            style={{...S.catBtn,background:form.cat===c.id?c.color:GRIS_LIGHT,
-              color:form.cat===c.id?BLANCO:GRIS_MED,
-              border:`2px solid ${form.cat===c.id?c.color:"#E0E0E0"}`,
-              transform:form.cat===c.id?"scale(1.06)":"scale(1)"}}>
-            <span style={{fontSize:22}}>{c.emoji}</span>
-            <span style={{fontSize:9,marginTop:3,textAlign:"center",lineHeight:1.2,fontWeight:600}}>{c.label}</span>
-          </button>
-        ))}
-      </div>
+        <div style={{padding:"14px 18px 0"}}>
+          <label htmlFor="g-prov" style={{...etq,display:"block"}}>¿A quién se le pagó?</label>
+          <input id="g-prov" style={{...S.input,height:50,fontSize:16,fontWeight:600}} placeholder="Proveedor o concepto" value={form.concepto}
+            onChange={e=>{setForm(f=>({...f,concepto:e.target.value}));setLlenado(false);}}
+            onBlur={()=>{if(!form.cat&&form.concepto&&freq.some(c=>c.toLowerCase()===q))aplicarProveedor(form.concepto.trim());}}/>
+          {sugs.length>0&&(
+            <div style={{display:"flex",flexWrap:"wrap",gap:8,marginTop:10}}>
+              {sugs.map(n=>(
+                <button key={n} onClick={()=>aplicarProveedor(n)}
+                  style={{minHeight:44,padding:"0 14px",borderRadius:22,border:`1.5px solid ${LINEA2}`,background:BLANCO,color:GRIS_DARK,
+                    fontSize:13.5,fontWeight:600,cursor:"pointer",fontFamily:"inherit",maxWidth:"100%",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{n}</button>
+              ))}
+            </div>
+          )}
+        </div>
 
-      <FL>Proveedor / Concepto *</FL>
-      {(()=>{
-        const sugs=[...new Set(gastos.map(g=>g.concepto))].filter(c=>c&&form.concepto&&c.toLowerCase().includes(form.concepto.toLowerCase())&&c!==form.concepto).slice(0,4);
-        return(
-          <div style={{position:"relative"}}>
-            <input style={S.input} placeholder="Ej: Fresa mx, Central Abastos…" value={form.concepto}
-              onChange={e=>setForm(f=>({...f,concepto:e.target.value}))}/>
-            {sugs.length>0&&(
-              <div style={{position:"absolute",top:"100%",left:0,right:0,background:BLANCO,borderRadius:10,
-                boxShadow:"0 4px 16px rgba(0,0,0,0.12)",zIndex:50,overflow:"hidden"}}>
-                {sugs.map(s=>(
-                  <button key={s} onClick={()=>setForm(f=>({...f,concepto:s}))}
-                    style={{display:"block",width:"100%",textAlign:"left",padding:"11px 14px",
-                      border:"none",borderBottom:"1px solid #F5F5F5",background:BLANCO,
-                      cursor:"pointer",fontSize:14,color:GRIS_DARK,fontFamily:"inherit"}}>
-                    🔍 {s}
-                  </button>
+        <div style={{padding:"18px 18px 0"}}>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline",marginBottom:8}}>
+            <div style={{fontFamily:LILITA,fontSize:17,color:ROSA_DARK}}>{llenado?"Se llenó solo":"Detalles"}</div>
+            {llenado&&<div style={{fontSize:12.5,color:GRIS_MED}}>Con lo último de este proveedor</div>}
+          </div>
+          <div style={{background:BLANCO,border:`1.5px solid ${catErr?ROSA:LINEA}`,borderRadius:16,overflow:"hidden"}}>
+            <Fila k="cat" nombre="Categoría" valor={catObj?catObj.label:"Elige una"} alerta={!catObj}/>
+            {abre==="cat"&&(
+              <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:8,padding:12,borderBottom:`1px solid ${LINEA}`,background:ROSA_BG}}>
+                {catsVis.map(c=>(
+                  <button key={c.id} onClick={()=>{setForm(f=>({...f,cat:c.id}));setCatErr(false);setAbre(null);}}
+                    style={{...btnOp(form.cat===c.id),fontSize:13,padding:"8px 10px",minHeight:46,lineHeight:1.2}}>{c.label}</button>
+                ))}
+              </div>
+            )}
+            <Fila k="pago" nombre="Pago" valor={pagoTxt}/>
+            {abre==="pago"&&(
+              <div style={{padding:12,borderBottom:`1px solid ${LINEA}`,background:ROSA_BG}}>
+                <div style={etq}>Con qué se pagó</div>
+                <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:8}}>
+                  {FORMA_OPTS.map(o=>(
+                    <button key={o} style={btnOp(form.forma===o)}
+                      onClick={()=>setForm(f=>({...f,forma:o,...(tarjetaDe(o)?{}:{tipo_pago:f.tipo_pago==="credito"&&tarjetaDe(f.forma)?"contado":f.tipo_pago})}))}>{o}</button>
+                  ))}
+                </div>
+                <div style={{...etq,marginTop:14}}>Cuándo se paga</div>
+                <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:8}}>
+                  {[{id:"contado",label:"De contado"},{id:"credito",label:"A crédito"},{id:"cuenta",label:"A cuenta"}].map(t=>(
+                    <button key={t.id} style={btnOp(form.tipo_pago===t.id)} onClick={()=>setForm(f=>({...f,tipo_pago:t.id}))}>{t.label}</button>
+                  ))}
+                </div>
+                {form.tipo_pago==="cuenta"&&<div style={{fontSize:12.5,color:GRIS_MED,marginTop:8}}>A cuenta: alguien lo pagó de su bolsa y hay que reembolsarlo.</div>}
+                {form.tipo_pago==="credito"&&tarjetaDe(form.forma)&&(
+                  <div style={{marginTop:12}}>
+                    <TarjetaCreditoBox t={tarjetaDe(form.forma)} fecha={form.fecha}
+                      onConfig={PUEDE_VER_NUMEROS.includes(usuarioActual)?()=>setView("admin-tarjetas"):null}/>
+                  </div>
+                )}
+                {form.tipo_pago==="credito"&&!tarjetaDe(form.forma)&&(
+                  <div style={{marginTop:14}}>
+                    <div style={etq}>Días de crédito</div>
+                    <div style={{display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:8,marginBottom:8}}>
+                      {["7","14","30","60"].map(d=>(
+                        <button key={d} style={btnOp(form.dias_credito===d)} onClick={()=>setForm(f=>({...f,dias_credito:d}))}>{d}</button>
+                      ))}
+                    </div>
+                    <input type="number" inputMode="numeric" style={S.input} placeholder="O escribe los días" value={form.dias_credito}
+                      onChange={e=>setForm(f=>({...f,dias_credito:e.target.value}))}/>
+                    {form.dias_credito&&form.fecha&&(
+                      <div style={{fontSize:12.5,fontWeight:700,color:ROSA_DARK,marginTop:8}}>Vence el {addDays(form.fecha,parseInt(form.dias_credito)||0)}</div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+            <Fila k="fecha" nombre="Fecha" valor={fechaTxt?`${fechaTxt}, ${fechaLarga}`:fechaLarga} ultima={usuarioActual==="Apolo"}/>
+            {abre==="fecha"&&(
+              <div style={{padding:12,borderBottom:usuarioActual==="Apolo"?"none":`1px solid ${LINEA}`,background:ROSA_BG}}>
+                <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:8,marginBottom:8}}>
+                  <button style={btnOp(form.fecha===hoyISO)} onClick={()=>setForm(f=>({...f,fecha:hoyISO}))}>Hoy</button>
+                  <button style={btnOp(form.fecha===ayerISO)} onClick={()=>setForm(f=>({...f,fecha:ayerISO}))}>Ayer</button>
+                </div>
+                <input type="date" aria-label="Otra fecha" style={S.input} value={form.fecha} onChange={e=>setForm(f=>({...f,fecha:e.target.value}))}/>
+              </div>
+            )}
+            {usuarioActual!=="Apolo"&&<Fila k="quien" nombre="Lo pagó" valor={quienTxt==="Andres"?"Andrés":quienTxt} ultima/>}
+            {usuarioActual!=="Apolo"&&abre==="quien"&&(
+              <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:8,padding:12,background:ROSA_BG}}>
+                {[...new Set([...equipoLogin,...(form.quien?[form.quien]:[])])].map(o=>(
+                  <button key={o} style={btnOp(quienTxt===o)} onClick={()=>{setForm(f=>({...f,quien:o}));setAbre(null);}}>{o==="Andres"?"Andrés":o}</button>
                 ))}
               </div>
             )}
           </div>
-        );
-      })()}
+        </div>
 
-      <FL>Monto ($) *</FL>
-      <div style={{position:"relative"}}>
-        <span style={{position:"absolute",left:14,top:"50%",transform:"translateY(-50%)",fontSize:20,fontWeight:800,color:form.monto?ROSA:"#CCC"}}>$</span>
-        <input type="number" inputMode="decimal"
-          style={{...S.input,paddingLeft:32,fontSize:26,fontWeight:800,color:ROSA}}
-          placeholder="0" value={form.monto} onChange={e=>setForm(f=>({...f,monto:e.target.value}))}/>
-      </div>
-      {form.cat&&form.monto&&esInusual(form.cat,parseFloat(form.monto))&&(
-        <div style={S.alertaBanner}>⚠️ Monto inusualmente alto para esta categoría</div>
-      )}
-
-      <FL>Tipo de pago *</FL>
-      <div style={{display:"flex",gap:8,marginBottom:4}}>
-        {[
-          {id:"contado",label:"Contado",emoji:"✅",color:VERDE,desc:"Pago inmediato"},
-          {id:"credito",label:"Crédito",emoji:"⏳",color:AMBAR,desc:"Se paga después"},
-          {id:"cuenta",label:"A cuenta",emoji:"🔄",color:AZUL,desc:"Reembolso pendiente"},
-        ].map(t=>(
-          <button key={t.id} onClick={()=>setForm(f=>({...f,tipo_pago:t.id}))}
-            style={{flex:1,padding:"10px 4px",borderRadius:12,cursor:"pointer",fontFamily:"inherit",
-              border:`2px solid ${form.tipo_pago===t.id?t.color:"#E0E0E0"}`,
-              background:form.tipo_pago===t.id?t.color+"18":GRIS_LIGHT,textAlign:"center"}}>
-            <div style={{fontSize:20}}>{t.emoji}</div>
-            <div style={{fontSize:10,fontWeight:800,color:form.tipo_pago===t.id?t.color:GRIS_MED,marginTop:2}}>{t.label}</div>
-            <div style={{fontSize:9,color:GRIS_TEXT}}>{t.desc}</div>
-          </button>
-        ))}
-      </div>
-
-      {form.tipo_pago==="credito"&&tarjetaDe(form.forma)&&(
-        <TarjetaCreditoBox t={tarjetaDe(form.forma)} fecha={form.fecha}
-          onConfig={PUEDE_VER_NUMEROS.includes(usuarioActual)?()=>setView("admin-tarjetas"):null}/>
-      )}
-
-      {form.tipo_pago==="credito"&&!tarjetaDe(form.forma)&&(
-        <>
-          <FL>Días de crédito</FL>
-          <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:4}}>
-            {["7","14","30","60"].map(d=>(
-              <Chip key={d} active={form.dias_credito===d} color={AMBAR}
-                onClick={()=>setForm(f=>({...f,dias_credito:d}))}>{d} días</Chip>
-            ))}
-          </div>
-          <input type="number" inputMode="numeric" style={S.input}
-            placeholder="O escribe los días…" value={form.dias_credito}
-            onChange={e=>setForm(f=>({...f,dias_credito:e.target.value}))}/>
-          {form.dias_credito&&form.fecha&&(
-            <div style={{...S.infoBox,marginTop:6}}>
-              📅 Vence el: <strong>{addDays(form.fecha,parseInt(form.dias_credito)||0)}</strong>
+        <div style={{padding:"12px 18px 0"}}>
+          <input ref={camaraRef} type="file" accept="image/*" capture="environment" style={{display:"none"}} onChange={handleFoto}/>
+          <input ref={fileRef} type="file" accept="image/*,application/pdf" style={{display:"none"}} onChange={handleFoto}/>
+          {form.foto&&(
+            <div style={{position:"relative",marginBottom:8}}>
+              {form.foto.match(/\.pdf(\?|$)/i)
+                ?<div style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:14,borderRadius:12,background:BLANCO,border:`1px solid ${LINEA}`}}>
+                   <a href={form.foto} target="_blank" rel="noreferrer" style={{fontSize:13.5,fontWeight:700,color:ROSA,textDecoration:"none"}}>PDF adjunto, toca para verlo</a>
+                   <button onClick={()=>setForm(f=>({...f,foto:null,fotoEsPdf:false}))} style={{background:"none",border:"none",cursor:"pointer",fontSize:13,fontWeight:700,color:GRIS_MED,minHeight:44,fontFamily:"inherit"}}>Quitar</button>
+                 </div>
+                :<><img src={form.foto} alt="Ticket" style={{width:"100%",borderRadius:12,objectFit:"cover",maxHeight:160}}/>
+                   <button onClick={()=>setForm(f=>({...f,foto:null,fotoEsPdf:false}))}
+                     style={{position:"absolute",top:8,right:8,background:"rgba(26,5,8,0.6)",border:"none",borderRadius:20,color:BLANCO,padding:"8px 12px",cursor:"pointer",fontSize:12,fontWeight:700,fontFamily:"inherit"}}>Quitar</button>
+                 </>}
             </div>
           )}
-        </>
-      )}
+          <div style={{display:"grid",gridTemplateColumns:form.foto?"1fr":"repeat(3,minmax(0,1fr))",gap:8}}>
+            {!form.foto&&<button onClick={()=>camaraRef.current.click()} disabled={uploadingFoto} style={{...btnOp(false),fontWeight:600,opacity:uploadingFoto?0.6:1}}>{uploadingFoto?"Subiendo…":"Foto del ticket"}</button>}
+            {!form.foto&&<button onClick={()=>fileRef.current.click()} disabled={uploadingFoto} style={{...btnOp(false),fontWeight:600,opacity:uploadingFoto?0.6:1}}>Galería o PDF</button>}
+            <button onClick={()=>setAbre(abre==="nota"?null:"nota")} style={{...btnOp(false),fontWeight:600}}>{form.nota?"Ver nota":"Agregar nota"}</button>
+          </div>
+          {(abre==="nota"||form.nota)&&(
+            <textarea aria-label="Nota" style={{...S.input,height:64,resize:"none",marginTop:8}} placeholder="Observación (opcional)"
+              value={form.nota} onChange={e=>setForm(f=>({...f,nota:e.target.value}))}/>
+          )}
+          {error&&<div style={S.errorBanner}>{error}</div>}
+          {editandoId&&<BorrarEnEditar onBorrar={async()=>{const ok=await deleteGasto(editandoId);if(ok!==false)cerrar();}}/>}
+        </div>
 
-      <FL>Forma de pago</FL>
-      <div style={S.chipRow}>{FORMA_OPTS.map(o=>(
-        <Chip key={o} active={form.forma===o} color={tarjetaDe(o)?AZUL:ROSA}
-          onClick={()=>setForm(f=>({...f,forma:o,...(tarjetaDe(o)?{}:{tipo_pago:f.tipo_pago==="credito"&&tarjetaDe(f.forma)?"contado":f.tipo_pago})}))}>
-          {tarjetaDe(o)?`💳 ${o.replace("Tarjeta ","")}`:o}
-        </Chip>
-      ))}</div>
-
-      <FL>¿Quién pagó?</FL>
-      {usuarioActual==="Apolo"
-        ?<div style={{background:"#FFF8E1",borderRadius:12,padding:"10px 14px",border:"1.5px solid #FFE082",fontSize:13,fontWeight:700,color:"#E65100"}}>🧑 Apolo (registrado automáticamente)</div>
-        :<div style={S.chipRow}>{EQUIPO.map(o=><Chip key={o} active={form.quien===o} color={GRIS_MED} onClick={()=>setForm(f=>({...f,quien:o}))}>{o}</Chip>)}</div>
-      }
-
-      <FL>Nota (opcional)</FL>
-      <textarea style={{...S.input,height:60,resize:"none"}} placeholder="Observación…"
-        value={form.nota} onChange={e=>setForm(f=>({...f,nota:e.target.value}))}/>
-
-      <FL>📷 Foto o archivo del ticket</FL>
-      {form.foto
-        ?<div style={{position:"relative",marginBottom:8}}>
-           {form.foto.match(/\.pdf(\?|$)/i)
-             ?<div style={{display:"flex",alignItems:"center",justifyContent:"space-between",
-                 padding:"14px",borderRadius:12,background:"#FFF8E1",border:"1px solid #FFE082"}}>
-                <a href={form.foto} target="_blank" rel="noreferrer"
-                   style={{fontSize:13,fontWeight:700,color:AMBAR,textDecoration:"none"}}>
-                  📄 PDF adjunto — toca para ver
-                </a>
-                <button onClick={()=>setForm(f=>({...f,foto:null,fotoEsPdf:false}))}
-                  style={{background:"none",border:"none",cursor:"pointer",fontSize:16,color:GRIS_TEXT}}>✕</button>
-              </div>
-             :<><img src={form.foto} alt="ticket" style={{width:"100%",borderRadius:12,objectFit:"cover",maxHeight:160}}/>
-               <button onClick={()=>setForm(f=>({...f,foto:null,fotoEsPdf:false}))}
-                 style={{position:"absolute",top:8,right:8,background:"rgba(0,0,0,0.5)",border:"none",
-                   borderRadius:20,color:BLANCO,padding:"4px 10px",cursor:"pointer",fontSize:12}}>✕</button>
-             </>
-           }
-         </div>
-        :<div style={{display:"flex",gap:8,marginBottom:8}}>
-           <input ref={camaraRef} type="file" accept="image/*" capture="environment" style={{display:"none"}} onChange={handleFoto}/>
-           <input ref={fileRef} type="file" accept="image/*,application/pdf" style={{display:"none"}} onChange={handleFoto}/>
-           <button onClick={()=>camaraRef.current.click()} disabled={uploadingFoto}
-             style={{flex:1,padding:"13px 0",borderRadius:13,border:`1.5px solid ${ROSA}`,background:ROSA_BG,
-               color:ROSA,fontWeight:700,fontSize:13,cursor:"pointer",fontFamily:"inherit",
-               opacity:uploadingFoto?0.6:1}}>
-             📷 Cámara
-           </button>
-           <button onClick={()=>fileRef.current.click()} disabled={uploadingFoto}
-             style={{flex:1,padding:"13px 0",borderRadius:13,border:"1.5px solid #E0E0E0",background:GRIS_LIGHT,
-               color:GRIS_MED,fontWeight:700,fontSize:13,cursor:"pointer",fontFamily:"inherit",
-               opacity:uploadingFoto?0.6:1}}>
-             {uploadingFoto?"⏳ Subiendo…":"🖼 Galería / PDF"}
-           </button>
-         </div>
-      }
-      {error&&<div style={S.errorBanner}>{error}</div>}
-      <button onClick={saveGasto} disabled={!form.monto||!form.concepto||!form.sucursal_id}
-        style={{...S.btnPri,opacity:(!form.monto||!form.concepto||!form.sucursal_id)?0.4:1,background:saved?VERDE:ROSA}}>
-        {saved?"✅ ¡Guardado!":!form.sucursal_id?"Selecciona una sucursal":editandoId?"💾 Guardar cambios":"Guardar Gasto"}
-      </button>
-      {editandoId&&<BorrarEnEditar onBorrar={async()=>{const ok=await deleteGasto(editandoId);if(ok!==false){setEditandoId(null);setForm(FORM0);setView("inicio");}}}/>}
-    </Screen>
-  );
+        <div style={{position:"fixed",bottom:0,left:"50%",transform:"translateX(-50%)",width:"100%",maxWidth:430,background:BLANCO,
+          borderTop:`1px solid ${LINEA}`,padding:"12px 18px 16px",zIndex:100,boxSizing:"border-box"}}>
+          <button onClick={()=>{if(!form.cat){setAbre("cat");}saveGasto();}} disabled={!form.monto||!form.concepto||!form.sucursal_id}
+            style={{width:"100%",minHeight:56,borderRadius:14,border:"none",background:ROSA,color:BLANCO,fontSize:16,fontWeight:700,cursor:"pointer",fontFamily:"inherit",
+              opacity:(!form.monto||!form.concepto||!form.sucursal_id)?0.45:1}}>
+            {saved?"Guardado":falta?falta:editandoId?"Guardar cambios":`Guardar gasto de ${fmtMXN(parseFloat(form.monto)||0)}`}
+          </button>
+          <div style={{textAlign:"center",fontSize:12.5,color:GRIS_MED,marginTop:8}}>Queda a nombre de {quienTxt==="Andres"?"Andrés":quienTxt}</div>
+        </div>
+      </div>
+    );
+  }
 
   // ══════════════════════════════════════════════════════════════════════════
   // VISTA: COMPRA DE FRESA
@@ -1909,7 +1951,7 @@ export default function App(){
           {/* Dos balances grandes lado a lado */}
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:10}}>
             {/* Balance total */}
-            <div style={{background:`linear-gradient(135deg, ${ROSA} 0%, #C2185B 100%)`,borderRadius:16,padding:"14px 14px 12px",color:BLANCO,boxShadow:"0 4px 14px rgba(232,23,93,0.2)"}}>
+            <div style={{background:`linear-gradient(135deg, ${ROSA} 0%, #C2185B 100%)`,borderRadius:16,padding:"14px 14px 12px",color:BLANCO,boxShadow:"0 4px 14px rgba(166,24,46,0.2)"}}>
               <div style={{fontSize:10,color:"rgba(255,255,255,0.85)",fontWeight:800,textTransform:"uppercase",letterSpacing:0.6,marginBottom:4}}>📊 Total</div>
               <div style={{fontSize:22,fontWeight:900,letterSpacing:-0.5,color:totalVentasMes-tg>=0?"#C8F7C8":"#FFD4D4",lineHeight:1.1}}>
                 {totalVentasMes-tg>=0?"+":""}{fmtMXN(totalVentasMes-tg)}
@@ -2677,121 +2719,185 @@ export default function App(){
   }
 
   // ══════════════════════════════════════════════════════════════════════════
+  // VISTA: MÁS (solo dirección)
+  // ══════════════════════════════════════════════════════════════════════════
+  if(view==="mas"&&PUEDE_VER_NUMEROS.includes(usuarioActual)){
+    const Op=({t,s,onClick,ultima})=>(
+      <button onClick={onClick} style={{width:"100%",display:"flex",alignItems:"center",gap:12,background:BLANCO,border:"none",
+        borderBottom:ultima?"none":`1px solid ${LINEA}`,padding:"11px 14px",minHeight:56,textAlign:"left",cursor:"pointer",fontFamily:"inherit"}}>
+        <span style={{flex:1,minWidth:0}}>
+          <span style={{display:"block",fontSize:14.5,fontWeight:700,color:GRIS_DARK}}>{t}</span>
+          <span style={{display:"block",fontSize:12.5,color:GRIS_MED}}>{s}</span>
+        </span>
+        <span aria-hidden="true" style={{fontSize:20,color:"#C58E99"}}>›</span>
+      </button>
+    );
+    const Grupo=({titulo,children})=>(
+      <div style={{marginTop:18}}>
+        <div style={{fontFamily:LILITA,fontSize:17,color:ROSA_DARK,marginBottom:8}}>{titulo}</div>
+        <div style={{background:BLANCO,border:`1px solid ${LINEA}`,borderRadius:16,overflow:"hidden"}}>{children}</div>
+      </div>
+    );
+    return(
+      <Screen title="Más" onBack={()=>setView("inicio")}>
+        <Grupo titulo="Dinero">
+          <Op t="Por pagar y tarjetas" s={`${creditosPendientes.length} crédito${creditosPendientes.length!==1?"s":""} pendiente${creditosPendientes.length!==1?"s":""}`} onClick={()=>setView("creditos")}/>
+          <Op t="Tendencias" s="Venta y gastos por mes, días fuertes, proveedores" onClick={()=>setView("analitica")} ultima={!hayG2}/>
+          {hayG2&&<Op t="Groventia Group" s="Inversión, abonos y presupuesto de apertura" onClick={()=>setView("inversionistas")} ultima/>}
+        </Grupo>
+        <Grupo titulo="Ajustes">
+          {PUEDE_ADMIN_CAT.includes(usuarioActual)&&<Op t="Categorías" s={`${cats.filter(c=>c.activa!==false).length} activas`} onClick={()=>setView("admin-categorias")}/>}
+          {PUEDE_ADMIN_SUC.includes(usuarioActual)&&<Op t="Tiendas" s={`${sucActivas.length} activas`} onClick={()=>setView("admin-sucursales")}/>}
+          <Op t="Tarjetas y pago de fresa" s="Días de corte y día de pago semanal" onClick={()=>setView("admin-tarjetas")} ultima/>
+        </Grupo>
+        <Grupo titulo="Otros">
+          <Op t="Papelera" s="Gastos borrados, se pueden recuperar" onClick={()=>setView("papelera")}/>
+          <Op t="Cerrar sesión" s={`Entraste como ${usuarioActual==="Andres"?"Andrés":usuarioActual}`} onClick={salir} ultima/>
+        </Grupo>
+      </Screen>
+    );
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
   // VISTA: INICIO
   // ══════════════════════════════════════════════════════════════════════════
+  const esDir=PUEDE_VER_NUMEROS.includes(usuarioActual);
+  const nombreUsr=usuarioActual==="Andres"?"Andrés":usuarioActual;
+  const hoyLargo=new Date(todayISO()+"T12:00:00").toLocaleDateString("es-MX",{weekday:"long",day:"numeric",month:"long"});
+  const porPagar=creditosPendientes.reduce((s,g)=>s+num(g.monto),0);
+  const porAprobar=recoleccionesPendientesAprobacion.reduce((s,r)=>s+num(r.monto_total),0);
+  const tituloSec={fontFamily:LILITA,fontSize:17,color:ROSA_DARK,marginBottom:8};
+  const tarjeta={background:BLANCO,border:`1px solid ${LINEA}`,borderRadius:16,overflow:"hidden"};
+  const btnLinea={background:BLANCO,color:ROSA,border:`1.5px solid ${ROSA}`,borderRadius:10,padding:"0 14px",minHeight:44,fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"inherit",flexShrink:0};
+  const btnLleno={...btnLinea,background:ROSA,color:BLANCO};
+  const Casilla=({ok})=>ok
+    ?<svg role="img" aria-label="Hecho" width="26" height="26" viewBox="0 0 26 26" style={{flexShrink:0}}><rect x="1" y="1" width="24" height="24" rx="7" fill={ROSA}/><path d="M7 13.5l4 4 8-9" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"/></svg>
+    :<svg role="img" aria-label="Pendiente" width="26" height="26" viewBox="0 0 26 26" style={{flexShrink:0}}><rect x="1.5" y="1.5" width="23" height="23" rx="7" fill="#fff" stroke="#C58E99" strokeWidth="2"/></svg>;
+  const Renglon=({t,s,accion,onClick,lleno,casilla,ultima})=>(
+    <div style={{display:"flex",alignItems:"center",gap:12,padding:"12px 14px",borderBottom:ultima?"none":`1px solid ${LINEA}`}}>
+      {casilla!=null&&<Casilla ok={casilla}/>}
+      <div style={{flex:1,minWidth:0}}>
+        <div style={{fontSize:14.5,fontWeight:700,color:GRIS_DARK}}>{t}</div>
+        <div style={{fontSize:12.5,color:GRIS_MED}}>{s}</div>
+      </div>
+      {accion&&<button onClick={onClick} style={lleno?btnLleno:btnLinea}>{accion}</button>}
+    </div>
+  );
+  // Pendientes de dirección
+  const pendDir=[];
+  if(esDir){
+    if(recoleccionesPendientesAprobacion.length>0)pendDir.push({t:`${recoleccionesPendientesAprobacion.length} recolecci${recoleccionesPendientesAprobacion.length!==1?"ones":"ón"} por aprobar`,s:`${fmtMXN(porAprobar)} · las registró Apolo`,accion:"Revisar",onClick:()=>setView("recoleccion"),lleno:true});
+    if(vencidos.length>0)pendDir.push({t:`${vencidos.length} crédito${vencidos.length!==1?"s":""} vencido${vencidos.length!==1?"s":""}`,s:`${fmtMXN(vencidos.reduce((s,g)=>s+num(g.monto),0))} · ya pasó su fecha de pago`,accion:"Pagar",onClick:()=>setView("creditos")});
+    else if(creditosPendientes.length>0){
+      const prox=creditosPendientes.map(g=>g.fecha_vencimiento).filter(Boolean).sort()[0];
+      pendDir.push({t:"Créditos por pagar",s:`${fmtMXN(porPagar)}${prox?` · el próximo vence el ${new Date(prox+"T12:00:00").toLocaleDateString("es-MX",{day:"numeric",month:"short"})}`:""}`,accion:"Ver",onClick:()=>setView("creditos")});
+    }
+    if(montoPendiente>0)pendDir.push({t:"Efectivo sin recolectar",s:`${fmtMXN(montoPendiente)} · ${diasPendientes.length} día${diasPendientes.length!==1?"s":""}`,accion:"Ver",onClick:()=>setView("recoleccion")});
+  }
+  // Lista del día de operación
+  const hoyD=todayISO(),ayerD=yesterdayISO();
+  const fresaHoy=gastosRaw.filter(g=>g.fecha===hoyD&&g.grupo&&String(g.grupo).startsWith("fresa"));
+  const tiendasConVenta=[...new Set(ventasRaw.filter(v=>v.fecha>=addDays(hoyD,-14)).map(v=>v.sucursal_id))];
+  const ventasAyer=[...new Set(ventasRaw.filter(v=>v.fecha===ayerD).map(v=>v.sucursal_id))];
+  const ventaOk=tiendasConVenta.length>0&&tiendasConVenta.every(id=>ventasAyer.includes(id));
+  const mermaHoy=mermasRaw.filter(m=>m.fecha===hoyD||m.fecha===ayerD);
+  const sinTicket=gastosRaw.filter(g=>g.fecha===hoyD&&g.quien===usuarioActual&&!g.foto&&!g.grupo);
+  const tareas=[fresaHoy.length>0,ventaOk,montoPendiente<=0];
+  const listos=tareas.filter(Boolean).length;
   return(
     <div style={S.root}>
-      <div style={S.header}>
-        <div style={{display:"flex",alignItems:"center",gap:10}}>
-          <span style={{fontSize:30}}>🍓</span>
-          <div>
-            <div style={S.headerTitle}>Lady Fresa</div>
-            <div style={S.headerSub}>Control de gastos</div>
-          </div>
-        </div>
-        <div style={{display:"flex",alignItems:"center",gap:8}}>
-          {PUEDE_VER_NUMEROS.includes(usuarioActual)&&(creditosPendientes.length>0)&&(
-            <button onClick={()=>setView("creditos")}
-              style={{background:vencidos.length>0?"#FFEBEE":AMBAR_BG,border:`1px solid ${vencidos.length>0?"#EF9A9A":"#FFE082"}`,borderRadius:10,padding:"5px 10px",fontSize:12,fontWeight:700,color:vencidos.length>0?"#E53935":AMBAR,cursor:"pointer"}}>
-              ⏳ {creditosPendientes.length}
-            </button>
-          )}
-          {PUEDE_VER_NUMEROS.includes(usuarioActual)&&recoleccionesPendientesAprobacion.length>0&&(
-            <button onClick={()=>setView("recoleccion")}
-              style={{background:"#FFF8E1",border:"2px solid #FFD700",borderRadius:10,padding:"5px 10px",fontSize:12,fontWeight:700,color:"#E65100",cursor:"pointer",animation:"pulse 1.5s infinite"}}>
-              🔔 {recoleccionesPendientesAprobacion.length} por aprobar
-            </button>
-          )}
-          <button onClick={salir}
-            style={{background:ROSA_BG,border:`1.5px solid ${ROSA}`,borderRadius:10,padding:"5px 10px",
-              fontSize:11,fontWeight:800,color:ROSA,cursor:"pointer"}}>
-            👤 {usuarioActual}
-          </button>
-        </div>
+      <div style={{background:ROSA,padding:"12px 18px",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+        <img src="/logo-blanco.png" alt="Lady Fresa" style={{height:36,width:"auto"}}/>
+        <button onClick={()=>{if(esDir)setView("mas");else if(window.confirm("¿Cerrar sesión?"))salir();}}
+          style={{background:"rgba(255,255,255,0.14)",color:BLANCO,border:"none",borderRadius:22,padding:"0 14px",minHeight:44,fontSize:13,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>
+          {nombreUsr}
+        </button>
       </div>
 
-      {/* ── BARRA DE SUCURSALES ── */}
+      {/* ── EMPRESA Y TIENDA ── */}
       <SucursalBar
         sucursales={sucursales} sucursalActiva={sucursalActiva}
         setSucursalActiva={setSucursalActiva}
-        puedeAdmin={PUEDE_ADMIN_SUC.includes(usuarioActual)}
-        onAdmin={()=>setView("admin-sucursales")}
-        onAdminCat={PUEDE_ADMIN_CAT.includes(usuarioActual)?()=>setView("admin-categorias"):null}
+        puedeAdmin={false} onAdmin={null} onAdminCat={null}
         hayG2={hayG2} empresaActiva={empresaActiva} setEmpresaActiva={setEmpresaActiva}/>
 
-      <div style={S.hero}>
-        <div style={S.heroDate}>{new Date().toLocaleDateString("es-MX",{weekday:"long",day:"numeric",month:"long"})}</div>
-        {sucActivaObj&&(
-          <div style={{fontSize:13,color:"rgba(255,255,255,0.9)",fontWeight:700,marginBottom:6,display:"inline-flex",alignItems:"center",gap:6,background:"rgba(0,0,0,0.18)",borderRadius:10,padding:"4px 10px"}}>
-            <span>{sucActivaObj.emoji}</span>
-            <span>{sucActivaObj.nombre}</span>
+      {esDir?(
+        <div style={{padding:"14px 18px 0",display:"flex",flexDirection:"column",gap:12}}>
+          <div style={{...tarjeta,borderRadius:18,padding:"16px 18px",display:"flex",justifyContent:"space-between",alignItems:"flex-end"}}>
+            <div>
+              <div style={{fontSize:12,fontWeight:600,color:GRIS_MED}}>Hoy, {hoyLargo}{sucActivaObj?` · ${sucActivaObj.nombre}`:""}</div>
+              <div style={{fontFamily:LILITA,fontSize:40,lineHeight:1.1,color:ROSA_DARK,marginTop:4}}>{fmtMXN(todayTG)}</div>
+              <div style={{fontSize:13,color:GRIS_MED}}>{todayG.length===0?"Sin gastos registrados":`${todayG.length} gasto${todayG.length!==1?"s":""} registrado${todayG.length!==1?"s":""}`}</div>
+            </div>
+            <button onClick={()=>setView("historial")} style={{background:"none",border:"none",color:ROSA,fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"inherit",minHeight:44,padding:0}}>Ver todos</button>
+          </div>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:8}}>
+            {[{l:"Gastos del mes",v:fmtMXN(totG(currentMK)),go:"resumen"},{l:"Por recolectar",v:fmtMXN(montoPendiente),go:"recoleccion"},{l:"Por pagar",v:fmtMXN(porPagar),go:"creditos"}].map(x=>(
+              <button key={x.l} onClick={()=>setView(x.go)} style={{...tarjeta,borderRadius:14,padding:12,textAlign:"left",cursor:"pointer",fontFamily:"inherit"}}>
+                <div style={{fontSize:11,fontWeight:600,color:GRIS_MED}}>{x.l}</div>
+                <div style={{fontFamily:LILITA,fontSize:18,color:GRIS_DARK,marginTop:4,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{x.v}</div>
+              </button>
+            ))}
+          </div>
+          <div style={{marginTop:6}}>
+            <div style={tituloSec}>Te toca a ti</div>
+            <div style={tarjeta}>
+              {pendDir.length===0
+                ?<Renglon t="Todo al día" s="No hay nada esperando tu decisión" casilla={true} ultima/>
+                :pendDir.map((x,i)=><Renglon key={x.t} {...x} ultima={i===pendDir.length-1}/>)}
+            </div>
+          </div>
+        </div>
+      ):(
+        <div style={{padding:"16px 18px 0"}}>
+          <div style={{display:"flex",alignItems:"center",gap:12}}>
+            <img src="/mascota-hola.png" alt="" style={{height:76,width:"auto"}}/>
+            <div>
+              <div style={{fontFamily:LILITA,fontSize:26,lineHeight:1.1,color:ROSA_DARK}}>Hola, {nombreUsr}</div>
+              <div style={{fontSize:13.5,color:GRIS_MED,marginTop:3,textTransform:"capitalize"}}>{hoyLargo}</div>
+              <div style={{fontSize:13.5,color:GRIS_MED}}>{listos===tareas.length?"Ya quedó lo de hoy":`Llevas ${listos} de ${tareas.length}`}</div>
+            </div>
+          </div>
+          <div style={{marginTop:16}}>
+            <div style={tituloSec}>Tu día</div>
+            <div style={tarjeta}>
+              <Renglon casilla={fresaHoy.length>0} t="Compra de fresa" s={fresaHoy.length>0?`${fresaHoy.reduce((s,g)=>s+num(g.cajas),0)} cajas registradas hoy`:"Todavía no se registra la de hoy"} accion={fresaHoy.length>0?"Otra":"Registrar"} onClick={()=>setView("fresa")}/>
+              <Renglon casilla={ventaOk} t="Venta de ayer" s={ventaOk?"Ya está la de todas las tiendas":`Van ${ventasAyer.filter(id=>tiendasConVenta.includes(id)).length} de ${tiendasConVenta.length} tiendas`} accion={ventaOk?"Ver":"Capturar"} onClick={()=>setView("ventas")}/>
+              <Renglon casilla={montoPendiente<=0} t="Recolectar efectivo" s={montoPendiente>0?`${diasPendientes.length} día${diasPendientes.length!==1?"s":""} sin recolectar`:"No hay efectivo pendiente"} accion="Recolectar" onClick={()=>setView("recoleccion")}/>
+              <Renglon casilla={mermaHoy.length>0} t="Merma del día" s={mermaHoy.length>0?`${mermaHoy.length} registro${mermaHoy.length!==1?"s":""} entre ayer y hoy`:"Si se tiró algo, anótalo"} accion="Anotar" onClick={()=>setView("merma")} ultima={sinTicket.length===0}/>
+              {sinTicket.length>0&&<Renglon casilla={false} t="Tickets sin foto" s={`${sinTicket.length} gasto${sinTicket.length!==1?"s":""} de hoy sin comprobante`} ultima/>}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div style={{padding:"16px 18px 0",display:"flex",flexDirection:"column",gap:8}}>
+        <button onClick={()=>setView("nuevo")} style={{background:ROSA,color:BLANCO,border:"none",borderRadius:14,minHeight:56,fontSize:16,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>Registrar gasto</button>
+        {esDir&&(
+          <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:8}}>
+            {[{t:"Compra de fresa",go:"fresa"},{t:"Merma del día",go:"merma"},{t:"Venta del día",go:"ventas"},{t:`Recolectar${montoPendiente>0?` (${diasPendientes.length})`:""}`,go:"recoleccion"}].map(x=>(
+              <button key={x.go} onClick={()=>setView(x.go)} style={{background:BLANCO,color:GRIS_DARK,border:`1px solid ${LINEA2}`,borderRadius:12,minHeight:48,fontSize:13.5,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>{x.t}</button>
+            ))}
           </div>
         )}
-        {PUEDE_VER_NUMEROS.includes(usuarioActual)
-          ?<>
-            <div style={S.heroAmount}>{fmtMXN(todayTG)}</div>
-            <div style={{fontSize:13,color:"rgba(255,255,255,0.65)",marginTop:4}}>
-              {todayG.length} gasto{todayG.length!==1?"s":""} hoy{todayV?` · venta ${fmtMXN(todayV.efectivo)}`:""}
-            </div>
-            <div style={S.heroStats}>
-              <div style={S.heroStat}><div style={S.heroStatNum}>{fmtMXN(totG(currentMK))}</div><div style={S.heroStatLabel}>gastos mes</div></div>
-              <div style={{width:1,background:"rgba(255,255,255,0.2)"}}/>
-              <div style={S.heroStat}><div style={{...S.heroStatNum,color:montoPendiente>0?"#FFE082":"#A5F3A5"}}>{fmtMXN(montoPendiente)}</div><div style={S.heroStatLabel}>por recolectar</div></div>
-              <div style={{width:1,background:"rgba(255,255,255,0.2)"}}/>
-              <div style={S.heroStat}><div style={{...S.heroStatNum,color:creditosPendientes.length>0?"#FFE082":"#A5F3A5"}}>{creditosPendientes.length}</div><div style={S.heroStatLabel}>créditos</div></div>
-            </div>
-          </>
-          :<>
-            <div style={{fontSize:28,fontWeight:900,color:"rgba(255,255,255,0.9)",marginTop:8}}>
-              {todayG.length > 0 ? `${todayG.length} gasto${todayG.length!==1?"s":""} registrado${todayG.length!==1?"s":""}` : "Sin gastos hoy"}
-            </div>
-            <div style={{fontSize:13,color:"rgba(255,255,255,0.6)",marginTop:6}}>Hola, {usuarioActual} 👋</div>
-          </>
-        }
-      </div>
-
-      <div style={{padding:"0 16px 8px",display:"flex",flexDirection:"column",gap:10}}>
-        <button onClick={()=>setView("nuevo")} style={S.fabBig}>
-          <span style={{fontSize:24}}>+</span>
-          <span style={{fontSize:16,fontWeight:800}}>Registrar Gasto</span>
-        </button>
-        <button onClick={()=>setView("fresa")}
-          style={{...S.fabBig,padding:"15px 0",fontSize:15,background:BLANCO,color:ROSA,
-            border:`2px solid ${ROSA}`,boxShadow:"0 4px 14px rgba(232,23,93,0.12)"}}>
-          <span style={{fontSize:22}}>🍓</span>
-          <span style={{fontSize:15,fontWeight:800}}>Compra de fresa</span>
-        </button>
-        <button onClick={()=>setView("merma")}
-          style={{...S.fabBig,padding:"12px 0",fontSize:14,background:BLANCO,color:GRIS_MED,
-            border:"1.5px solid #E0E0E0",boxShadow:"0 2px 8px rgba(0,0,0,0.04)"}}>
-          <span style={{fontSize:20}}>🗑️</span>
-          <span style={{fontSize:14,fontWeight:800}}>Merma del día</span>
-        </button>
-        <div style={{display:"flex",gap:10}}>
-          <button onClick={()=>setView("ventas")} style={{...S.fabMini,background:`linear-gradient(135deg,${VERDE},#1B5E20)`,boxShadow:"0 6px 18px rgba(46,125,50,0.3)"}}>
-            <span style={{fontSize:20}}>💵</span><span style={{fontSize:13,fontWeight:800}}>Venta del día</span>
-          </button>
-          <button onClick={()=>setView("recoleccion")} style={{...S.fabMini,background:`linear-gradient(135deg,${AZUL},#0D47A1)`,boxShadow:"0 6px 18px rgba(21,101,192,0.3)"}}>
-            <span style={{fontSize:20}}>💰</span>
-            <span style={{fontSize:13,fontWeight:800}}>Recolectar{montoPendiente>0?` (${diasPendientes.length})`:""}</span>
-          </button>
-        </div>
       </div>
 
       {todayG.length>0&&(
-        <div style={{padding:"0 16px"}}>
-          <ST>Hoy</ST>
+        <div style={{padding:"18px 18px 0"}}>
+          <div style={tituloSec}>{esDir?"Lo de hoy":"Lo último que registraste"}</div>
           {todayG.slice(0,4).map(g=><GastoRow key={g.id} g={g} onDelete={deleteGasto} onEdit={startEdit} inusual={esInusual(g.cat,g.monto)} canEdit={usuarioActual==="Andres"||usuarioActual==="José Luis"||(usuarioActual!=="Apolo"&&g.quien===usuarioActual)} canSeeNumbers={PUEDE_VER_NUMEROS.includes(usuarioActual)} sucursalLabel={mkSucLabel(g.sucursal_id)} cats={cats}/>)}
         </div>
       )}
-      {PUEDE_VER_NUMEROS.includes(usuarioActual)&&<div style={{padding:"0 16px"}}><button onClick={()=>setView("papelera")} style={{background:"none",border:"none",color:GRIS_TEXT,fontSize:12,fontWeight:700,cursor:"pointer",padding:"6px 0 90px",fontFamily:"inherit"}}>🗑 Papelera (gastos borrados)</button></div>}
+      <div style={{height:24}}/>
 
-      <nav style={S.bottomNav}>
-        {PUEDE_VER_NUMEROS.includes(usuarioActual)&&<NavBtn icon="📊" label="Resumen" onClick={()=>setView("resumen")}/>}
-        {PUEDE_VER_NUMEROS.includes(usuarioActual)&&<NavBtn icon="📉" label="Tendencias" onClick={()=>setView("analitica")}/>}
-        {PUEDE_VER_NUMEROS.includes(usuarioActual)&&<NavBtn icon="📅" label="Historial" onClick={()=>setView("historial")}/>}
-        {PUEDE_VER_NUMEROS.includes(usuarioActual)&&hayG2&&<NavBtn icon="🤝" label="Inversión" onClick={()=>setView("inversionistas")}/>}
-        <NavBtn icon="💰" label="Recolectar" onClick={()=>setView("recoleccion")}/>
+      <nav style={{...S.bottomNav,borderTop:`1px solid ${LINEA}`,boxShadow:"none",padding:"6px 8px 10px",boxSizing:"border-box"}}>
+        {(esDir
+          ?[{t:"Inicio",on:true},{t:"Movimientos",go:"historial"},{t:"Resumen",go:"resumen"},{t:"Más",go:"mas"}]
+          :[{t:"Inicio",on:true},{t:"Recolectar",go:"recoleccion"},{t:"Venta del día",go:"ventas"}]
+        ).map(x=>(
+          <button key={x.t} onClick={()=>x.go&&setView(x.go)}
+            style={{flex:1,background:"none",border:"none",minHeight:48,fontSize:12,fontWeight:x.on?700:600,color:x.on?ROSA:GRIS_MED,cursor:"pointer",fontFamily:"inherit"}}>{x.t}</button>
+        ))}
       </nav>
     </div>
   );
@@ -2834,69 +2940,40 @@ function SucursalChips({sucursales,value,onChange}){
 }
 
 // Barra horizontal de sucursales en el inicio (incluye "Todas" + botón admin)
-const EMPRESAS={G1:"Groventia 1",G2:"Groventia Group"};
+const EMPRESAS={G1:"Groventia",G2:"Groventia Group"};
 function empresaDe(s){return s?.empresa||"G1";}
 function SucursalBar({sucursales,sucursalActiva,setSucursalActiva,puedeAdmin,onAdmin,onAdminCat,hayG2,empresaActiva,setEmpresaActiva}){
   const activas=sucursales.filter(s=>s.activa!==false);
   if(activas.length===0&&!puedeAdmin)return null;
+  const chip=(sel)=>({padding:"0 14px",minHeight:44,borderRadius:22,border:`1.5px solid ${sel?ROSA:LINEA2}`,background:sel?ROSA:BLANCO,
+    color:sel?BLANCO:GRIS_DARK,fontSize:13,fontWeight:sel?700:600,cursor:"pointer",fontFamily:"inherit",flexShrink:0,whiteSpace:"nowrap"});
   return(
-    <>
+    <div style={{background:BLANCO,borderBottom:`1px solid ${LINEA}`}}>
     {hayG2&&(
-      <div style={{background:"#FFF",padding:"10px 14px 0",display:"flex",gap:6}}>
-        {Object.entries(EMPRESAS).map(([k,label])=>{
-          const sel=empresaActiva===k;
-          return(
-            <button key={k} onClick={()=>setEmpresaActiva(k)}
-              style={{flex:1,padding:"8px 10px",borderRadius:12,border:sel?"2px solid #E8175D":"1.5px solid #E0E0E0",
-                background:sel?"#E8175D":"#FFF",color:sel?"#FFF":"#555",
-                fontSize:12,fontWeight:800,cursor:"pointer",fontFamily:"inherit"}}>
-              🏢 {label}
-            </button>
-          );
-        })}
+      <div style={{padding:"10px 18px 0"}}>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",background:LINEA,borderRadius:12,padding:3}}>
+          {Object.entries(EMPRESAS).map(([k,label])=>{
+            const sel=empresaActiva===k;
+            return(
+              <button key={k} onClick={()=>setEmpresaActiva(k)}
+                style={{minHeight:40,borderRadius:10,border:"none",background:sel?BLANCO:"transparent",color:sel?ROSA_DARK:GRIS_MED,
+                  fontSize:13,fontWeight:sel?700:600,cursor:"pointer",fontFamily:"inherit"}}>
+                {label}
+              </button>
+            );
+          })}
+        </div>
       </div>
     )}
-    <div style={{background:"#FFF",padding:"10px 14px",borderBottom:"1px solid #F0F0F0",display:"flex",gap:8,overflowX:"auto",alignItems:"center"}}>
-      <span style={{fontSize:11,fontWeight:800,color:"#888",textTransform:"uppercase",letterSpacing:0.6,flexShrink:0}}>Sucursal:</span>
-      <button onClick={()=>setSucursalActiva(null)}
-        style={{padding:"6px 12px",borderRadius:14,border:sucursalActiva==null?"2px solid #E8175D":"1.5px solid #E0E0E0",
-          background:sucursalActiva==null?"#FFF5F8":"#F5F5F5",
-          color:sucursalActiva==null?"#E8175D":"#555",
-          fontSize:12,fontWeight:800,cursor:"pointer",fontFamily:"inherit",flexShrink:0,whiteSpace:"nowrap"}}>
-        🌐 Todas
-      </button>
-      {activas.map(s=>{
-        const sel=sucursalActiva===s.id;
-        const color=s.color||"#E8175D";
-        return(
-          <button key={s.id} onClick={()=>setSucursalActiva(s.id)}
-            style={{padding:"6px 12px",borderRadius:14,border:sel?`2px solid ${color}`:"1.5px solid #E0E0E0",
-              background:sel?color+"18":"#F5F5F5",
-              color:sel?color:"#555",
-              fontSize:12,fontWeight:800,cursor:"pointer",fontFamily:"inherit",flexShrink:0,whiteSpace:"nowrap",
-              display:"flex",alignItems:"center",gap:4}}>
-            <span>{s.emoji||"📍"}</span><span>{s.nombre}</span>
-          </button>
-        );
-      })}
-      {puedeAdmin&&(
-        <>
-          <button onClick={onAdmin}
-            style={{padding:"6px 10px",borderRadius:14,border:"1.5px dashed #BBB",background:"#FAFAFA",color:"#888",
-              fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit",flexShrink:0,whiteSpace:"nowrap"}}>
-            ⚙️ Sucursales
-          </button>
-          {onAdminCat&&(
-            <button onClick={onAdminCat}
-              style={{padding:"6px 10px",borderRadius:14,border:"1.5px dashed #BBB",background:"#FAFAFA",color:"#888",
-                fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit",flexShrink:0,whiteSpace:"nowrap"}}>
-              📂 Categorías
-            </button>
-          )}
-        </>
-      )}
+    <div style={{padding:"10px 18px",display:"flex",gap:8,overflowX:"auto",alignItems:"center"}}>
+      <button onClick={()=>setSucursalActiva(null)} style={chip(sucursalActiva==null)}>Todas</button>
+      {activas.map(s=>(
+        <button key={s.id} onClick={()=>setSucursalActiva(s.id)} style={chip(sucursalActiva===s.id)}>{s.nombre}</button>
+      ))}
+      {puedeAdmin&&onAdmin&&<button onClick={onAdmin} style={chip(false)}>Tiendas</button>}
+      {puedeAdmin&&onAdminCat&&<button onClick={onAdminCat} style={chip(false)}>Categorías</button>}
     </div>
-    </>
+    </div>
   );
 }
 
@@ -4105,7 +4182,7 @@ function NavBtn({icon,label,onClick}){
 }
 
 const S={
-  root:{maxWidth:430,margin:"0 auto",minHeight:"100vh",background:ROSA_BG,fontFamily:"'Helvetica Neue',Helvetica,sans-serif",paddingBottom:90},
+  root:{maxWidth:430,margin:"0 auto",minHeight:"100vh",background:ROSA_BG,fontFamily:"'DM Sans',system-ui,-apple-system,sans-serif",color:GRIS_DARK,paddingBottom:90},
   header:{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"18px 18px 10px",background:BLANCO},
   headerTitle:{fontSize:20,fontWeight:900,color:GRIS_DARK,letterSpacing:-0.5},
   headerSub:{fontSize:11,color:GRIS_TEXT},
@@ -4116,18 +4193,18 @@ const S={
   heroStat:{flex:1,textAlign:"center"},
   heroStatNum:{fontSize:15,fontWeight:900},
   heroStatLabel:{fontSize:9,color:"rgba(255,255,255,0.6)",marginTop:2},
-  heroCard:{background:`linear-gradient(135deg,${ROSA},${ROSA_DARK})`,borderRadius:18,padding:"22px 20px",color:BLANCO,marginBottom:20,boxShadow:"0 8px 28px rgba(232,23,93,0.22)"},
-  fabBig:{display:"flex",alignItems:"center",justifyContent:"center",gap:10,width:"100%",padding:"18px 0",color:BLANCO,border:"none",borderRadius:18,cursor:"pointer",background:`linear-gradient(135deg,${ROSA},${ROSA_DARK})`,boxShadow:"0 8px 24px rgba(232,23,93,0.35)",fontSize:16,fontWeight:700,fontFamily:"inherit"},
+  heroCard:{background:`linear-gradient(135deg,${ROSA},${ROSA_DARK})`,borderRadius:18,padding:"22px 20px",color:BLANCO,marginBottom:20,boxShadow:"0 8px 28px rgba(166,24,46,0.22)"},
+  fabBig:{display:"flex",alignItems:"center",justifyContent:"center",gap:10,width:"100%",padding:"18px 0",color:BLANCO,border:"none",borderRadius:18,cursor:"pointer",background:`linear-gradient(135deg,${ROSA},${ROSA_DARK})`,boxShadow:"0 8px 24px rgba(166,24,46,0.35)",fontSize:16,fontWeight:700,fontFamily:"inherit"},
   fabMini:{flex:1,display:"flex",alignItems:"center",justifyContent:"center",gap:8,padding:"14px 0",color:BLANCO,border:"none",borderRadius:16,cursor:"pointer",fontSize:13,fontWeight:700,fontFamily:"inherit"},
   bottomNav:{position:"fixed",bottom:0,left:"50%",transform:"translateX(-50%)",width:"100%",maxWidth:430,background:BLANCO,borderTop:"1px solid #F0F0F0",display:"flex",boxShadow:"0 -4px 20px rgba(0,0,0,0.07)",zIndex:100},
-  screenHeader:{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"14px 16px 12px",background:BLANCO,borderBottom:"1px solid #F0F0F0",position:"sticky",top:0,zIndex:10},
-  screenTitle:{fontWeight:800,fontSize:16,color:GRIS_DARK},
-  backBtn:{width:36,height:36,borderRadius:10,background:GRIS_LIGHT,border:"none",cursor:"pointer",fontSize:24,color:GRIS_MED,display:"flex",alignItems:"center",justifyContent:"center"},
+  screenHeader:{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"10px 16px",background:BLANCO,borderBottom:`1px solid ${LINEA}`,position:"sticky",top:0,zIndex:10},
+  screenTitle:{fontFamily:LILITA,fontWeight:400,fontSize:19,color:ROSA_DARK},
+  backBtn:{width:44,height:44,borderRadius:12,background:GRIS_LIGHT,border:"none",cursor:"pointer",fontSize:26,color:ROSA_DARK,display:"flex",alignItems:"center",justifyContent:"center"},
   catGrid:{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:8,marginBottom:4},
   catBtn:{display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:"10px 4px",borderRadius:13,cursor:"pointer",minHeight:72,transition:"all 0.15s ease",fontFamily:"inherit"},
   chipRow:{display:"flex",flexWrap:"wrap",gap:8},
-  input:{width:"100%",padding:"13px 14px",border:"1.5px solid #E8E8E8",borderRadius:13,fontSize:15,color:GRIS_DARK,background:BLANCO,outline:"none",boxSizing:"border-box",fontFamily:"inherit"},
-  btnPri:{width:"100%",padding:"17px 0",color:BLANCO,border:"none",borderRadius:16,cursor:"pointer",fontSize:16,fontWeight:800,marginTop:24,fontFamily:"inherit",boxShadow:"0 6px 20px rgba(232,23,93,0.28)",transition:"background 0.3s"},
+  input:{width:"100%",padding:"13px 14px",border:`1.5px solid ${LINEA2}`,borderRadius:13,fontSize:15,color:GRIS_DARK,background:BLANCO,outline:"none",boxSizing:"border-box",fontFamily:"inherit"},
+  btnPri:{width:"100%",padding:"17px 0",color:BLANCO,border:"none",borderRadius:14,cursor:"pointer",fontSize:16,fontWeight:800,marginTop:24,fontFamily:"inherit",boxShadow:"0 6px 20px rgba(166,24,46,0.28)",transition:"background 0.3s"},
   btnSec:{width:"100%",padding:"13px 0",color:GRIS_MED,border:"1.5px solid #E0E0E0",borderRadius:13,cursor:"pointer",fontSize:14,fontWeight:700,background:GRIS_LIGHT,fontFamily:"inherit"},
   card:{background:BLANCO,borderRadius:14,padding:"12px 14px",boxShadow:"0 2px 8px rgba(0,0,0,0.05)"},
   catRow:{display:"flex",alignItems:"center",gap:12,background:BLANCO,borderRadius:14,padding:"12px 14px",marginBottom:8,boxShadow:"0 2px 8px rgba(0,0,0,0.04)"},

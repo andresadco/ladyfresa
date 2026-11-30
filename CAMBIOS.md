@@ -33,3 +33,12 @@ Las **11 categorías hardcoded** ahora viven en una tabla de Supabase y se admin
 ## ✅ Verificado
 - `vite build` compila sin errores
 - Renderiza el splash inicial en entorno JSDOM sin errores de runtime
+
+## 30-nov-2026 · Rediseño, etapa 1
+- Marca Lady Fresa en todo el app: vino, logo, Lilita One y DM Sans (antes rosa y emoji).
+- Entrada nueva con logo; el app lo usan Andrés, José Luis y Apolo.
+- Portada de dirección: gastos de hoy, tres cifras y "Te toca a ti" (aprobar, pagar, recolectar).
+- Portada de operación (Apolo): "Tu día" como lista para palomear, sin cifras del negocio.
+- Registrar gasto rápido: monto, tienda (siempre se elige), proveedor; la categoría y la forma de pago se proponen con lo último de ese proveedor. Botón de guardar fijo abajo.
+- Menú "Más": por pagar, tendencias, Groventia Group, ajustes, papelera y cerrar sesión.
+- La fecha de "hoy" ahora es la de Ciudad de México (antes, después de las 6 pm tomaba el día siguiente).

@@ -7,13 +7,13 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: "autoUpdate",
-      includeAssets: ["icon-192.png", "icon-512.png"],
+      includeAssets: ["icon-192.png", "icon-512.png", "logo-blanco.png", "logo-vino.png", "mascota-hola.png"],
       manifest: {
         name: "Lady Fresa - Gastos",
         short_name: "Lady Fresa",
         description: "Control de gastos Lady Fresa",
-        theme_color: "#E8175D",
-        background_color: "#FFF5F8",
+        theme_color: "#A6182E",
+        background_color: "#FDF6F7",
         display: "standalone",
         icons: [
           { src: "icon-192.png", sizes: "192x192", type: "image/png" },

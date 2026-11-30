@@ -4,8 +4,8 @@
   "description": "Control de gastos Lady Fresa",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#FFF5F8",
-  "theme_color": "#E8175D",
+  "background_color": "#FDF6F7",
+  "theme_color": "#A6182E",
   "orientation": "portrait",
   "icons": [
     {
