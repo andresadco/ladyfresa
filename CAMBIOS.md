@@ -57,3 +57,9 @@ Las **11 categorías hardcoded** ahora viven en una tabla de Supabase y se admin
 - Arreglada la gráfica de "qué días se vende más" (las barras no se dibujaban).
 - Quien registró un gasto puede subirle el ticket después desde la portada ("Subir ticket"), sin poder cambiar nada más.
 - Portada de Groventia Group con acceso a la inversión.
+
+## 30-nov-2026 · Rediseño, etapa 4
+- Compra de fresa con el acomodo nuevo: proveedor, caja, precio (con "la última fue…"), cajas por tienda, total, y pago/fecha/quién en filas con "Cambiar"; guardar fijo abajo.
+- Merma: mismas preguntas en orden (tienda, qué, cuánto, por qué) y sin "quién registra".
+- Registrar gasto: opción "Todas", que reparte el monto en partes iguales entre las tiendas de Groventia (un gasto por tienda).
+- Tarjeta Santander ya no genera crédito: se guarda como pagado al momento. Solo Amex lleva corte y fecha de pago.

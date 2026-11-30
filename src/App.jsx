@@ -53,8 +53,9 @@ const FORMA_OPTS=["Efectivo","Mercado Pago","Transfer BBVA","Transfer Santander"
 // dia_corte = día del mes en que corta (1-31). Se ajusta solo en meses cortos.
 const TARJETAS_DEFAULT=[
   {key:"amex",      forma:"Tarjeta Amex",      label:"Amex Empresa", emoji:"💳", color:"#006FCF", dia_corte:15, dias_pago:20, perfil:"negocios"},
-  {key:"santander", forma:"Tarjeta Santander", label:"Santander",    emoji:"💳", color:"#EC0000", dia_corte:1,  dias_pago:20, perfil:"credito"},
 ];
+// Formas de pago que NO dan crédito aunque digan "tarjeta" (la Santander es de débito: sale al momento)
+const SIN_CREDITO=["Tarjeta Santander"];
 const PERFILES_TARJETA=[
   {id:"negocios",   label:"Amex Negocios",     dias:20, desc:"Business / Gold / Platinum Business — corte + 20 días"},
   {id:"corporativa",label:"Amex Corporativa",  dias:9,  desc:"Corporate Card (persona moral) — corte + 9 días"},
@@ -365,7 +366,7 @@ export default function App(){
   const camaraRef=useRef();
 
   // ── TARJETAS (config de corte / días de pago) ─────────────────────────────
-  const tarjetaDe=(forma)=>tarjetas.find(t=>t.forma===forma)||null;
+  const tarjetaDe=(forma)=>SIN_CREDITO.includes(forma)?null:(tarjetas.find(t=>t.forma===forma)||null);
   const fetchT=async()=>{
     const{data,error}=await sb.from("app_config").select("clave,valor").in("clave",["tarjetas","pago_semanal"]);
     if(error||!data)return;
@@ -505,6 +506,9 @@ export default function App(){
     if(!form.cat){setCatErr(true);setTimeout(()=>setCatErr(false),2000);return;}
     if(!form.monto||!form.concepto)return;
     if(!form.sucursal_id){setError("Selecciona una sucursal");setTimeout(()=>setError(null),3000);return;}
+    // "Todas": el gasto se reparte en partes iguales entre las tiendas de Groventia (un gasto por tienda)
+    const tiendasReparto=form.sucursal_id==="todas"?sucursalesRaw.filter(x=>x.activa!==false&&empresaDe(x)==="G1"):null;
+    if(tiendasReparto&&tiendasReparto.length===0){setError("No hay tiendas para repartir");setTimeout(()=>setError(null),3000);return;}
     // Si Apolo, forzar quien=Apolo
     const quienFinal=usuarioActual==="Apolo"?"Apolo":(form.quien||usuarioActual||"");
     const dias=parseInt(form.dias_credito)||0;
@@ -524,6 +528,13 @@ export default function App(){
     };
     let e;
     if(editandoId){({error:e}=await sb.from("gastos").update(payload).eq("id",editandoId));}
+    else if(tiendasReparto){
+      const n=tiendasReparto.length,total=Math.round(parseFloat(form.monto)*100);
+      const base=Math.floor(total/n);
+      const filas=tiendasReparto.map((x,i)=>({...payload,sucursal_id:x.id,monto:(base+(i===0?total-base*n:0))/100,
+        nota:(form.nota?form.nota+" · ":"")+`Repartido entre ${n} tiendas (total ${fmtMXN(total/100)})`}));
+      ({error:e}=await sb.from("gastos").insert(filas));
+    }
     else{({error:e}=await sb.from("gastos").insert([payload]));}
     if(e){setError("Error: "+e.message);return;}
     await fetchG();
@@ -956,8 +967,8 @@ export default function App(){
       setForm(f=>({...f,concepto:nombre,...(prev?{
         cat:cats.some(c=>c.id===prev.cat&&c.activa!==false)?prev.cat:f.cat,
         forma:FORMA_OPTS.includes(prev.forma)?prev.forma:f.forma,
-        tipo_pago:prev.tipo_pago||f.tipo_pago,
-        dias_credito:prev.dias_credito?String(prev.dias_credito):"",
+        tipo_pago:(SIN_CREDITO.includes(prev.forma)&&prev.tipo_pago==="credito")?"contado":(prev.tipo_pago||f.tipo_pago),
+        dias_credito:(SIN_CREDITO.includes(prev.forma)||!prev.dias_credito)?"":String(prev.dias_credito),
       }:{})}));
       if(prev){setLlenado(true);setCatErr(false);}
     };
@@ -1011,7 +1022,15 @@ export default function App(){
                 {s.nombre}{empresaDe(s)!=="G1"?" · Group":""}
               </button>
             ))}
+            {!editandoId&&sucActivas.filter(x=>empresaDe(x)==="G1").length>1&&(
+              <button onClick={()=>setForm(f=>({...f,sucursal_id:"todas"}))} style={{...btnOp(form.sucursal_id==="todas"),gridColumn:"1 / -1"}}>
+                Todas: se reparte entre las {sucActivas.filter(x=>empresaDe(x)==="G1").length} de Groventia
+              </button>
+            )}
           </div>
+          {form.sucursal_id==="todas"&&parseFloat(form.monto)>0&&(
+            <div style={{fontSize:12.5,color:GRIS_MED,marginTop:6}}>Quedan {fmtMXN(Math.round(parseFloat(form.monto)/sucActivas.filter(x=>empresaDe(x)==="G1").length*100)/100)} por tienda. Sirve para nómina y gastos generales.</div>
+          )}
         </div>
 
         <div style={{padding:"14px 18px 0"}}>
@@ -1152,234 +1171,218 @@ export default function App(){
   // ══════════════════════════════════════════════════════════════════════════
   // VISTA: COMPRA DE FRESA
   // ══════════════════════════════════════════════════════════════════════════
-  if(view==="fresa")return(
-    <Screen title="Compra de Fresa"
-      onBack={()=>{setFForm({...FRESA0,fecha:todayISO(),lineas:[nuevaLinea("6")]});setView("inicio");}}>
-
-      <div style={{...S.infoBox,marginBottom:4}}>
-        Pon el precio por caja y cuántas van a cada tienda. El total se calcula solo y se registra un gasto por sucursal.
-      </div>
-
-      <FL>Fecha</FL>
-      <input type="date" style={S.input} value={fForm.fecha} onChange={e=>setFForm(f=>({...f,fecha:e.target.value}))}/>
-
-      <FL>Proveedor</FL>
-      <input style={S.input} placeholder="Ej: Fresa MX, Central de Abastos…" value={fForm.proveedor}
-        onChange={e=>setFForm(f=>({...f,proveedor:e.target.value}))}/>
-      <div style={{...S.chipRow,marginTop:8}}>
-        {proveedoresFresa.map(p=><Chip key={p} active={fForm.proveedor===p} color={ROSA} onClick={()=>elegirProveedor(p)}>{p}</Chip>)}
-      </div>
-
-      {fForm.lineas.map((l,i)=>{
-        const ultimo=ultimoPrecioCaja(l.tipo);
-        const precioKg=num(l.precio)>0?num(l.precio)/(KG_CAJA[l.tipo]||1):0;
-        return(
-          <div key={i} style={{background:BLANCO,borderRadius:16,padding:14,marginTop:16,
-            boxShadow:"0 2px 10px rgba(0,0,0,0.06)",border:`1.5px solid ${l.cortesia?"#EAC6CE":"#F3D9DF"}`}}>
-
-            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10}}>
-              <div style={{fontSize:11,fontWeight:800,color:GRIS_TEXT,textTransform:"uppercase",letterSpacing:0.6}}>
-                Tipo de caja
-              </div>
-              {fForm.lineas.length>1&&(
-                <button onClick={()=>setFForm(f=>({...f,lineas:f.lineas.filter((_,ix)=>ix!==i)}))}
-                  style={{background:"none",border:"none",cursor:"pointer",fontSize:13,color:"#A6182E",fontWeight:700,fontFamily:"inherit"}}>
-                  ✕ Quitar
-                </button>
-              )}
-            </div>
-
-            <div style={{display:"flex",gap:8}}>
-              {TIPOS_CAJA.map(t=>(
-                <button key={t} onClick={()=>setLinea(i,{tipo:t})}
-                  style={{flex:1,padding:"12px 4px",borderRadius:13,cursor:"pointer",fontFamily:"inherit",
-                    border:`2px solid ${l.tipo===t?ROSA:"#EAC6CE"}`,
-                    background:l.tipo===t?ROSA_BG:GRIS_LIGHT,textAlign:"center"}}>
-                  
-                  <div style={{fontSize:14,fontWeight:900,color:l.tipo===t?ROSA:GRIS_MED,marginTop:2}}>{t} kg</div>
-                </button>
-              ))}
-            </div>
-
-            <FL>{l.cortesia?"Cortesía / merma — sin costo":"Precio por caja ($)"}</FL>
-            {!l.cortesia&&(
-              <>
-                <div style={{position:"relative"}}>
-                  <span style={{position:"absolute",left:14,top:"50%",transform:"translateY(-50%)",fontSize:18,fontWeight:800,color:l.precio?ROSA:"#C58E99"}}>$</span>
-                  <input type="number" inputMode="decimal"
-                    style={{...S.input,paddingLeft:30,fontSize:22,fontWeight:800,color:ROSA}}
-                    placeholder="0" value={l.precio} onChange={e=>setLinea(i,{precio:e.target.value})}/>
-                </div>
-                {ultimo&&!l.precio&&(
-                  <div style={{...S.chipRow,marginTop:8}}>
-                    <Chip active={false} color={ROSA} onClick={()=>setLinea(i,{precio:String(ultimo)})}>
-                      Último: {fmtMXN(ultimo)}
-                    </Chip>
-                  </div>
-                )}
-                {precioKg>0&&(
-                  <div style={{...S.infoBox,marginTop:8}}>
-                    = <strong>${precioKg.toFixed(2)} por kilo</strong>
-                    {l.tipo==="6"&&num(l.precio)<400&&<span> · ojo: a menos de $400 normalmente la caja es de 4 kg</span>}
-                  </div>
-                )}
-              </>
-            )}
-            <button onClick={()=>setLinea(i,{cortesia:!l.cortesia,precio:l.cortesia?l.precio:""})}
-              style={{marginTop:8,width:"100%",padding:"10px 0",borderRadius:12,cursor:"pointer",fontFamily:"inherit",
-                fontSize:12,fontWeight:700,border:`1.5px solid ${l.cortesia?AMBAR:"#EAC6CE"}`,
-                background:l.cortesia?AMBAR_BG:GRIS_LIGHT,color:l.cortesia?AMBAR:GRIS_MED}}>
-              {l.cortesia?"Cortesía del proveedor (registra kilos, $0)":"Marcar como cortesía / reposición"}
-            </button>
-
-            <FL>Cajas por sucursal</FL>
-            {hayG2&&<div style={{fontSize:11,color:GRIS_MED,margin:"-2px 0 8px"}}>Condesa (Groventia Group) no entra aquí: su fresa sale cortada del CEDIS y se le cobra por caja desde la app de inventario.</div>}
-            {sucActivas.length===0
-              ?<div style={{background:"#FDEEF1",borderRadius:12,padding:"10px 14px",fontSize:12,color:"#A6182E",fontWeight:600}}>No hay sucursales activas</div>
-              :sucActivas.filter(s=>empresaDe(s)!=="G2").map(s=>{
-                const n=cajasSucLinea(l,s.id);
-                return(
-                  <div key={s.id} style={{display:"flex",alignItems:"center",gap:10,background:n>0?(s.color||ROSA)+"10":GRIS_LIGHT,
-                    borderRadius:13,padding:"8px 10px",marginBottom:8,border:`1.5px solid ${n>0?(s.color||ROSA)+"55":"transparent"}`}}>
-                    <span style={{fontSize:18}}>{s.emoji||""}</span>
-                    <div style={{flex:1,minWidth:0}}>
-                      <div style={{fontSize:13,fontWeight:800,color:GRIS_DARK,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{s.nombre}</div>
-                      {n>0&&<div style={{fontSize:11,color:GRIS_TEXT}}>
-                        {n*(KG_CAJA[l.tipo]||0)} kg{!l.cortesia&&num(l.precio)>0?` · ${fmtMXN(n*num(l.precio))}`:""}
-                      </div>}
-                    </div>
-                    <button onClick={()=>setCajas(i,s.id,n-1)} disabled={n===0}
-                      style={{width:36,height:36,borderRadius:10,border:"1.5px solid #EAC6CE",background:BLANCO,
-                        fontSize:20,fontWeight:800,color:n===0?"#EAC6CE":GRIS_MED,cursor:n===0?"default":"pointer",fontFamily:"inherit"}}>−</button>
-                    <div style={{minWidth:26,textAlign:"center",fontSize:19,fontWeight:900,color:n>0?(s.color||ROSA):"#C58E99"}}>{n}</div>
-                    <button onClick={()=>setCajas(i,s.id,n+1)}
-                      style={{width:36,height:36,borderRadius:10,border:"none",background:s.color||ROSA,
-                        fontSize:20,fontWeight:800,color:BLANCO,cursor:"pointer",fontFamily:"inherit"}}>+</button>
-                  </div>
-                );
-              })}
-            {cajasLinea(l)>0&&(
-              <div style={{textAlign:"right",fontSize:12,fontWeight:800,color:GRIS_MED,marginTop:2}}>
-                {cajasLinea(l)} caja{cajasLinea(l)!==1?"s":""} · {kgLinea(l)} kg · {fmtMXN(totalLinea(l))}
-              </div>
-            )}
-          </div>
-        );
-      })}
-
-      {fForm.lineas.length<3&&(
-        <button onClick={()=>setFForm(f=>({...f,lineas:[...f.lineas,nuevaLinea(PROVEEDORES_FRESA.find(p=>p.nombre===f.proveedor)?.caja||(f.lineas[f.lineas.length-1]?.tipo==="6"?"4":"6"))]}))}
-          style={{...S.btnSec,marginTop:12}}>
-          ➕ Agregar otro tipo de caja
-        </button>
-      )}
-
-      {/* TOTAL */}
-      <div style={{...S.heroCard,marginTop:20,marginBottom:0}}>
-        <div style={{fontSize:11,color:"rgba(255,255,255,0.75)",fontWeight:700,letterSpacing:0.5}}>TOTAL DE LA COMPRA</div>
-        <div style={{fontSize:40,fontWeight:900,letterSpacing:-1.5,lineHeight:1.1}}>{fmtMXN(totalFresa)}</div>
-        <div style={{fontSize:13,color:"rgba(255,255,255,0.85)",marginTop:4}}>
-          {cajasFresa} caja{cajasFresa!==1?"s":""} · {kgFresa} kg
-          {totalFresa>0&&kgFresa>0?` · $${(totalFresa/kgFresa).toFixed(2)}/kg`:""}
+  if(view==="fresa"){
+    const hoyISO=todayISO(),ayerISO=yesterdayISO();
+    const salir_=()=>{setFForm({...FRESA0,fecha:todayISO(),lineas:[nuevaLinea("6")]});setAbre(null);setView("inicio");};
+    const etq={fontSize:12.5,fontWeight:600,color:GRIS_MED,marginBottom:6};
+    const btnOp=(sel)=>({minHeight:46,padding:"0 10px",borderRadius:12,border:`1.5px solid ${sel?ROSA:LINEA2}`,background:sel?ROSA:BLANCO,
+      color:sel?BLANCO:GRIS_DARK,fontSize:13.5,fontWeight:700,cursor:"pointer",fontFamily:"inherit"});
+    const tiendasFresa=sucActivas.filter(s=>empresaDe(s)!=="G2");
+    const nTiendas=sucActivas.filter(s=>cajasFresaSuc(s.id)>0).length;
+    const pagoSem=proximoDiaSemana(fForm.fecha,semanal.dia);
+    const pagoTxt=fForm.tipo_pago==="semanal"?`Se paga el ${DIAS_SEMANA[semanal.dia].toLowerCase()} ${fmtFechaCorta(pagoSem)}`
+      :fForm.tipo_pago==="contado"?`De contado · ${fForm.forma}`:`A crédito · ${fForm.forma}`;
+    const fechaLarga=fForm.fecha?new Date(fForm.fecha+"T12:00:00").toLocaleDateString("es-MX",{weekday:"long",day:"numeric",month:"short"}):"";
+    const fechaTxt=(fForm.fecha===hoyISO?"Hoy, ":fForm.fecha===ayerISO?"Ayer, ":"")+fechaLarga;
+    const quienTxt=usuarioActual==="Apolo"?"Apolo":(fForm.quien||usuarioActual||"");
+    const Fila=({k,nombre,valor,ultima})=>(
+      <button onClick={()=>setAbre(abre===k?null:k)}
+        style={{width:"100%",display:"flex",alignItems:"center",gap:10,background:BLANCO,border:"none",
+          borderBottom:ultima&&abre!==k?"none":`1px solid ${LINEA}`,padding:"0 14px",minHeight:52,textAlign:"left",cursor:"pointer",fontFamily:"inherit"}}>
+        <span style={{width:64,fontSize:12.5,fontWeight:600,color:GRIS_MED}}>{nombre}</span>
+        <span style={{flex:1,fontSize:14.5,fontWeight:700,color:GRIS_DARK}}>{valor}</span>
+        <span style={{fontSize:12.5,fontWeight:700,color:ROSA}}>{abre===k?"Listo":"Cambiar"}</span>
+      </button>
+    );
+    return(
+      <div style={{...S.root,paddingBottom:130}}>
+        <div style={S.screenHeader}>
+          <button onClick={salir_} style={{background:"none",border:"none",color:ROSA,fontSize:14,fontWeight:700,cursor:"pointer",fontFamily:"inherit",minHeight:44,padding:0}}>Cancelar</button>
+          <div style={S.screenTitle}>Compra de fresa</div>
+          <div style={{width:62}}/>
         </div>
-        {cajasFresa>0&&(
-          <div style={{marginTop:14,display:"flex",flexDirection:"column",gap:6}}>
-            {sucActivas.filter(s=>cajasFresaSuc(s.id)>0).map(s=>(
-              <div key={s.id} style={{display:"flex",justifyContent:"space-between",fontSize:12,
-                background:"rgba(0,0,0,0.15)",borderRadius:9,padding:"7px 10px"}}>
-                <span style={{fontWeight:700}}>{s.emoji||""} {s.nombre}</span>
-                <span style={{fontWeight:800}}>{cajasFresaSuc(s.id)} cj · {kgFresaSuc(s.id)} kg · {fmtMXN(totalFresaSuc(s.id))}</span>
-              </div>
+
+        <div style={{padding:"14px 18px 0"}}>
+          <div style={etq}>Proveedor</div>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:8}}>
+            {proveedoresFresa.map(p=>(
+              <button key={p} onClick={()=>elegirProveedor(p)} style={{...btnOp(fForm.proveedor===p),fontSize:13,lineHeight:1.15,padding:"6px 8px"}}>{p}</button>
             ))}
+          </div>
+          <input aria-label="Otro proveedor" style={{...S.input,marginTop:8}} placeholder="Otro proveedor" value={fForm.proveedor}
+            onChange={e=>setFForm(f=>({...f,proveedor:e.target.value}))}/>
+        </div>
+
+        {fForm.lineas.map((l,i)=>{
+          const ultimo=ultimoPrecioCaja(l.tipo);
+          const precioKg=num(l.precio)>0?num(l.precio)/(KG_CAJA[l.tipo]||1):0;
+          return(
+            <div key={i} style={{margin:"16px 18px 0",background:BLANCO,border:`1px solid ${LINEA}`,borderRadius:16,padding:14}}>
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline"}}>
+                <div style={etq}>Caja de</div>
+                {fForm.lineas.length>1&&(
+                  <button onClick={()=>setFForm(f=>({...f,lineas:f.lineas.filter((_,ix)=>ix!==i)}))}
+                    style={{background:"none",border:"none",cursor:"pointer",fontSize:12.5,color:ROSA,fontWeight:700,fontFamily:"inherit",minHeight:32}}>Quitar esta caja</button>
+                )}
+              </div>
+              <div style={{display:"grid",gridTemplateColumns:`repeat(${TIPOS_CAJA.length},minmax(0,1fr))`,gap:8}}>
+                {TIPOS_CAJA.map(t=><button key={t} onClick={()=>setLinea(i,{tipo:t})} style={btnOp(l.tipo===t)}>{t} kg</button>)}
+              </div>
+
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline",marginTop:14}}>
+                <label htmlFor={"f-precio-"+i} style={etq}>{l.cortesia?"Cortesía o reposición, sin costo":"Precio por caja"}</label>
+                {!l.cortesia&&ultimo&&<button onClick={()=>setLinea(i,{precio:String(ultimo)})}
+                  style={{background:"none",border:"none",cursor:"pointer",fontSize:12.5,fontWeight:700,color:ROSA,fontFamily:"inherit",minHeight:32,padding:0}}>La última fue {fmtMXN(ultimo)}</button>}
+              </div>
+              {!l.cortesia&&(
+                <div style={{position:"relative"}}>
+                  <span style={{position:"absolute",left:14,top:"50%",transform:"translateY(-50%)",fontFamily:LILITA,fontSize:22,color:"#C58E99"}}>$</span>
+                  <input id={"f-precio-"+i} type="number" inputMode="decimal" placeholder="0" value={l.precio} onChange={e=>setLinea(i,{precio:e.target.value})}
+                    style={{...S.input,paddingLeft:34,fontFamily:LILITA,fontSize:26,color:ROSA_DARK,height:56}}/>
+                </div>
+              )}
+              {!l.cortesia&&precioKg>0&&(
+                <div style={{fontSize:12.5,color:GRIS_MED,marginTop:6}}>
+                  Sale a <strong style={{color:GRIS_DARK}}>${precioKg.toFixed(2)} el kilo</strong>
+                  {l.tipo==="6"&&num(l.precio)<400&&<span style={{color:ROSA,fontWeight:700}}> · a menos de $400 normalmente la caja es de 4 kg</span>}
+                </div>
+              )}
+              <button onClick={()=>setLinea(i,{cortesia:!l.cortesia,precio:l.cortesia?l.precio:""})}
+                style={{background:"none",border:"none",cursor:"pointer",fontSize:12.5,fontWeight:700,color:l.cortesia?ROSA:GRIS_MED,fontFamily:"inherit",minHeight:36,padding:0,marginTop:4}}>
+                {l.cortesia?"Quitar cortesía (sí tuvo costo)":"Fue cortesía o reposición del proveedor"}
+              </button>
+
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline",marginTop:10}}>
+                <div style={etq}>Cajas por tienda</div>
+                {hayG2&&<div style={{fontSize:12,color:GRIS_MED}}>Condesa no entra aquí</div>}
+              </div>
+              {tiendasFresa.length===0
+                ?<div style={{fontSize:13,color:ROSA,fontWeight:600}}>No hay tiendas activas</div>
+                :<div style={{border:`1px solid ${LINEA}`,borderRadius:14,overflow:"hidden"}}>
+                  {tiendasFresa.map((s,ix)=>{
+                    const n=cajasSucLinea(l,s.id);
+                    return(
+                      <div key={s.id} style={{display:"flex",alignItems:"center",gap:10,padding:"8px 12px",borderBottom:ix===tiendasFresa.length-1?"none":`1px solid ${LINEA}`}}>
+                        <div style={{flex:1,minWidth:0}}>
+                          <div style={{fontSize:14.5,fontWeight:700,color:GRIS_DARK}}>{s.nombre}</div>
+                          {n>0&&<div style={{fontSize:12,color:GRIS_MED}}>{n*(KG_CAJA[l.tipo]||0)} kg{!l.cortesia&&num(l.precio)>0?` · ${fmtMXN(n*num(l.precio))}`:""}</div>}
+                        </div>
+                        <button aria-label={"Quitar una caja a "+s.nombre} onClick={()=>setCajas(i,s.id,n-1)} disabled={n===0}
+                          style={{width:44,height:44,borderRadius:12,border:`1.5px solid ${LINEA2}`,background:BLANCO,fontSize:22,fontWeight:700,color:n===0?"#EAC6CE":ROSA_DARK,cursor:n===0?"default":"pointer",fontFamily:"inherit"}}>−</button>
+                        <div style={{width:30,textAlign:"center",fontFamily:LILITA,fontSize:22,color:n>0?ROSA_DARK:"#C58E99"}}>{n}</div>
+                        <button aria-label={"Agregar una caja a "+s.nombre} onClick={()=>setCajas(i,s.id,n+1)}
+                          style={{width:44,height:44,borderRadius:12,border:"none",background:ROSA,fontSize:22,fontWeight:700,color:BLANCO,cursor:"pointer",fontFamily:"inherit"}}>+</button>
+                      </div>
+                    );
+                  })}
+                </div>}
+            </div>
+          );
+        })}
+
+        {fForm.lineas.length<3&&(
+          <div style={{padding:"10px 18px 0"}}>
+            <button onClick={()=>setFForm(f=>({...f,lineas:[...f.lineas,nuevaLinea(PROVEEDORES_FRESA.find(p=>p.nombre===f.proveedor)?.caja||(f.lineas[f.lineas.length-1]?.tipo==="6"?"4":"6"))]}))}
+              style={{width:"100%",minHeight:46,borderRadius:12,border:`1px solid ${LINEA2}`,background:BLANCO,color:GRIS_DARK,fontSize:13.5,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>
+              Agregar otro tipo de caja
+            </button>
           </div>
         )}
-      </div>
 
-      <FL>Tipo de pago</FL>
-      <div style={{display:"flex",gap:8,marginBottom:4}}>
-        {[
-          {id:"semanal",label:DIAS_SEMANA[semanal.dia]+"s",emoji:"📆",color:AZUL},
-          {id:"contado",label:"Contado",emoji:"✅",color:VERDE},
-          {id:"credito",label:"Otro plazo",emoji:"⏳",color:AMBAR},
-        ].map(t=>(
-          <button key={t.id} onClick={()=>setFForm(f=>({...f,tipo_pago:t.id}))}
-            style={{flex:1,padding:"10px 4px",borderRadius:12,cursor:"pointer",fontFamily:"inherit",
-              border:`2px solid ${fForm.tipo_pago===t.id?ROSA:"#EAC6CE"}`,
-              background:fForm.tipo_pago===t.id?"#FDEEF1":GRIS_LIGHT,textAlign:"center"}}>
-            <div style={{fontSize:11,fontWeight:800,color:fForm.tipo_pago===t.id?ROSA_DARK:GRIS_MED}}>{t.label}</div>
-          </button>
-        ))}
-      </div>
-
-      {fForm.tipo_pago==="semanal"&&(()=>{
-        const pago=proximoDiaSemana(fForm.fecha,semanal.dia);
-        const d=diasEntre(fForm.fecha,pago);
-        return(
-          <div style={{background:AZUL_BG,border:`1.5px solid ${AZUL}55`,borderRadius:14,padding:"12px 14px",marginTop:14}}>
-            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
-              <div style={{fontSize:13,fontWeight:900,color:AZUL}}>Pago semanal al proveedor</div>
-              {PUEDE_VER_NUMEROS.includes(usuarioActual)&&(
-                <button onClick={()=>setView("admin-tarjetas")}
-                  style={{background:"none",border:"none",cursor:"pointer",fontSize:11,fontWeight:800,color:AZUL,fontFamily:"inherit"}}>Cambiar día</button>
-              )}
-            </div>
-            <div style={{display:"flex",gap:8}}>
-              {[{l:"Se paga el",v:fmtFechaCorta(pago)},{l:"Día",v:DIAS_SEMANA[semanal.dia]},{l:"Días",v:`${d}`}].map(x=>(
-                <div key={x.l} style={{flex:1,background:BLANCO,borderRadius:10,padding:"8px 6px",textAlign:"center"}}>
-                  <div style={{fontSize:9,color:GRIS_TEXT,fontWeight:700,textTransform:"uppercase"}}>{x.l}</div>
-                  <div style={{fontSize:14,fontWeight:900,color:AZUL,marginTop:2}}>{x.v}</div>
+        <div style={{margin:"16px 18px 0",background:BLANCO,border:`1px solid ${LINEA}`,borderRadius:18,padding:"14px 18px"}}>
+          <div style={{fontSize:12.5,fontWeight:600,color:GRIS_MED}}>Total de la compra</div>
+          <div style={{fontFamily:LILITA,fontSize:34,lineHeight:1.15,color:ROSA_DARK}}>{fmtMXN(totalFresa)}</div>
+          <div style={{fontSize:12.5,color:GRIS_MED}}>
+            {cajasFresa} caja{cajasFresa!==1?"s":""} · {kgFresa} kg{totalFresa>0&&kgFresa>0?` · $${(totalFresa/kgFresa).toFixed(2)} el kilo`:""}
+          </div>
+          {nTiendas>1&&(
+            <div style={{marginTop:10,borderTop:`1px solid ${LINEA}`,paddingTop:8}}>
+              {sucActivas.filter(s=>cajasFresaSuc(s.id)>0).map(s=>(
+                <div key={s.id} style={{display:"flex",justifyContent:"space-between",fontSize:13,padding:"3px 0"}}>
+                  <span style={{fontWeight:600,color:GRIS_DARK}}>{s.nombre}</span>
+                  <span style={{color:GRIS_MED}}>{cajasFresaSuc(s.id)} cajas · {kgFresaSuc(s.id)} kg · {fmtMXN(totalFresaSuc(s.id))}</span>
                 </div>
               ))}
             </div>
-            <div style={{fontSize:11,color:GRIS_MED,marginTop:8,lineHeight:1.45}}>
-              Queda en Créditos hasta que lo marques pagado. Todo lo que compres esta semana se junta para ese {DIAS_SEMANA[semanal.dia].toLowerCase()}.
-            </div>
+          )}
+        </div>
+
+        <div style={{padding:"14px 18px 0"}}>
+          <div style={{background:BLANCO,border:`1px solid ${LINEA}`,borderRadius:16,overflow:"hidden"}}>
+            <Fila k="fpago" nombre="Pago" valor={pagoTxt}/>
+            {abre==="fpago"&&(
+              <div style={{padding:12,borderBottom:`1px solid ${LINEA}`,background:ROSA_BG}}>
+                <div style={etq}>Cuándo se paga</div>
+                <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:8}}>
+                  {[{id:"semanal",label:"Los "+DIAS_SEMANA[semanal.dia].toLowerCase()},{id:"contado",label:"De contado"},{id:"credito",label:"Otro plazo"}].map(t=>(
+                    <button key={t.id} style={{...btnOp(fForm.tipo_pago===t.id),fontSize:13,padding:"0 6px"}} onClick={()=>setFForm(f=>({...f,tipo_pago:t.id}))}>{t.label}</button>
+                  ))}
+                </div>
+                {fForm.tipo_pago==="semanal"&&(
+                  <div style={{fontSize:12.5,color:GRIS_MED,marginTop:10,lineHeight:1.45}}>
+                    Se paga el <strong style={{color:GRIS_DARK}}>{DIAS_SEMANA[semanal.dia].toLowerCase()} {fmtFechaCorta(pagoSem)}</strong>, en {diasEntre(fForm.fecha,pagoSem)} días. Queda en "Por pagar" hasta que lo marques pagado, junto con lo demás de la semana.
+                    {PUEDE_VER_NUMEROS.includes(usuarioActual)&&<> <button onClick={()=>setView("admin-tarjetas")} style={{background:"none",border:"none",cursor:"pointer",fontSize:12.5,fontWeight:700,color:ROSA,fontFamily:"inherit",padding:0}}>Cambiar el día</button></>}
+                  </div>
+                )}
+                <div style={{...etq,marginTop:14}}>Con qué se paga</div>
+                <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:8}}>
+                  {FORMA_OPTS.map(o=><button key={o} style={btnOp(fForm.forma===o)} onClick={()=>setFForm(f=>({...f,forma:o}))}>{o}</button>)}
+                </div>
+                {fForm.tipo_pago==="credito"&&tarjetaDe(fForm.forma)&&(
+                  <div style={{marginTop:12}}>
+                    <TarjetaCreditoBox t={tarjetaDe(fForm.forma)} fecha={fForm.fecha}
+                      onConfig={PUEDE_VER_NUMEROS.includes(usuarioActual)?()=>setView("admin-tarjetas"):null}/>
+                  </div>
+                )}
+                {fForm.tipo_pago==="credito"&&!tarjetaDe(fForm.forma)&&(
+                  <>
+                    <div style={{...etq,marginTop:14}}>Días de crédito</div>
+                    <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:8}}>
+                      {["7","14","30"].map(d=><button key={d} style={btnOp(fForm.dias_credito===d)} onClick={()=>setFForm(f=>({...f,dias_credito:d}))}>{d} días</button>)}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+            <Fila k="ffecha" nombre="Fecha" valor={fechaTxt} ultima={usuarioActual==="Apolo"}/>
+            {abre==="ffecha"&&(
+              <div style={{padding:12,borderBottom:usuarioActual==="Apolo"?"none":`1px solid ${LINEA}`,background:ROSA_BG}}>
+                <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:8,marginBottom:8}}>
+                  <button style={btnOp(fForm.fecha===hoyISO)} onClick={()=>setFForm(f=>({...f,fecha:hoyISO}))}>Hoy</button>
+                  <button style={btnOp(fForm.fecha===ayerISO)} onClick={()=>setFForm(f=>({...f,fecha:ayerISO}))}>Ayer</button>
+                </div>
+                <input type="date" aria-label="Otra fecha" style={S.input} value={fForm.fecha} onChange={e=>setFForm(f=>({...f,fecha:e.target.value}))}/>
+              </div>
+            )}
+            {usuarioActual!=="Apolo"&&<Fila k="fquien" nombre="Lo pagó" valor={quienTxt==="Andres"?"Andrés":quienTxt} ultima/>}
+            {usuarioActual!=="Apolo"&&abre==="fquien"&&(
+              <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:8,padding:12,background:ROSA_BG}}>
+                {EQUIPO_APP.map(o=><button key={o} style={btnOp(quienTxt===o)} onClick={()=>{setFForm(f=>({...f,quien:o}));setAbre(null);}}>{o==="Andres"?"Andrés":o}</button>)}
+              </div>
+            )}
           </div>
-        );
-      })()}
+        </div>
 
-      <FL>Forma de pago</FL>
-      <div style={S.chipRow}>{FORMA_OPTS.map(o=>(
-        <Chip key={o} active={fForm.forma===o} color={tarjetaDe(o)?AZUL:ROSA}
-          onClick={()=>setFForm(f=>({...f,forma:o}))}>
-          {o}
-        </Chip>
-      ))}</div>
+        <div style={{padding:"14px 18px 0"}}>
+          <label htmlFor="f-nota" style={{...etq,display:"block"}}>Nota</label>
+          <textarea id="f-nota" style={{...S.input,height:64,resize:"none"}} placeholder="Ej: fresa chica, vino con merma"
+            value={fForm.nota} onChange={e=>setFForm(f=>({...f,nota:e.target.value}))}/>
+          {error&&<div style={S.errorBanner}>{error}</div>}
+        </div>
 
-      {fForm.tipo_pago==="credito"&&tarjetaDe(fForm.forma)&&(
-        <TarjetaCreditoBox t={tarjetaDe(fForm.forma)} fecha={fForm.fecha}
-          onConfig={PUEDE_VER_NUMEROS.includes(usuarioActual)?()=>setView("admin-tarjetas"):null}/>
-      )}
-      {fForm.tipo_pago==="credito"&&!tarjetaDe(fForm.forma)&&(
-        <>
-          <FL>Días de crédito</FL>
-          <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
-            {["7","14","30"].map(d=>(
-              <Chip key={d} active={fForm.dias_credito===d} color={AMBAR}
-                onClick={()=>setFForm(f=>({...f,dias_credito:d}))}>{d} días</Chip>
-            ))}
+        <div style={{position:"fixed",bottom:0,left:"50%",transform:"translateX(-50%)",width:"100%",maxWidth:430,background:BLANCO,
+          borderTop:`1px solid ${LINEA}`,padding:"12px 18px 16px",zIndex:100,boxSizing:"border-box"}}>
+          <button onClick={saveFresa} disabled={cajasFresa===0}
+            style={{width:"100%",minHeight:56,borderRadius:14,border:"none",background:ROSA,color:BLANCO,fontSize:16,fontWeight:700,cursor:"pointer",fontFamily:"inherit",opacity:cajasFresa===0?0.45:1}}>
+            {fSaved?"Guardado":cajasFresa===0?"Pon cuántas cajas van a cada tienda":`Guardar compra de ${fmtMXN(totalFresa)}`}
+          </button>
+          <div style={{textAlign:"center",fontSize:12.5,color:GRIS_MED,marginTop:8}}>
+            {cajasFresa===0?"Se registra un gasto por tienda":`${cajasFresa} caja${cajasFresa!==1?"s":""} en ${nTiendas} tienda${nTiendas!==1?"s":""} · a nombre de ${quienTxt==="Andres"?"Andrés":quienTxt}`}
           </div>
-        </>
-      )}
-
-      <FL>¿Quién pagó?</FL>
-      {usuarioActual==="Apolo"
-        ?<div style={{background:"#FDEEF1",borderRadius:12,padding:"10px 14px",border:"1.5px solid #EAC6CE",fontSize:13,fontWeight:700,color:"#A6182E"}}>Apolo (registrado automáticamente)</div>
-        :<div style={S.chipRow}>{EQUIPO_APP.map(o=><Chip key={o} active={fForm.quien===o} color={GRIS_MED} onClick={()=>setFForm(f=>({...f,quien:o}))}>{o}</Chip>)}</div>
-      }
-
-      <FL>Nota (opcional)</FL>
-      <textarea style={{...S.input,height:56,resize:"none"}} placeholder="Ej: fresa chica, vino con merma…"
-        value={fForm.nota} onChange={e=>setFForm(f=>({...f,nota:e.target.value}))}/>
-
-      {error&&<div style={S.errorBanner}>{error}</div>}
-      <button onClick={saveFresa} disabled={cajasFresa===0}
-        style={{...S.btnPri,opacity:cajasFresa===0?0.4:1,background:fSaved?VERDE:ROSA}}>
-        {fSaved?"¡Guardado!":cajasFresa===0?"Agrega cajas para guardar"
-          :`Guardar — ${fmtMXN(totalFresa)} en ${sucActivas.filter(s=>cajasFresaSuc(s.id)>0).length} tienda${sucActivas.filter(s=>cajasFresaSuc(s.id)>0).length!==1?"s":""}`}
-      </button>
-    </Screen>
-  );
+        </div>
+      </div>
+    );
+  }
 
   // ══════════════════════════════════════════════════════════════════════════
   // VISTA: MERMA DEL DÍA
@@ -1395,8 +1398,7 @@ export default function App(){
     const listo=mForm.sucursal_id&&insNombre&&num(mForm.cantidad)>0;
     return(
     <Screen title="Merma del día" onBack={()=>{setMForm(MFORM0);setView("inicio");}}>
-      <div style={{...S.infoBox,marginBottom:16}}>Registra lo que se tiró. No es un gasto nuevo (ya se pagó en la compra): sirve para ver cuánto se pierde por tienda.</div>
-      <FL>Sucursal *</FL>
+      <FL>¿De qué tienda?</FL>
       <SucursalChips sucursales={sucActivas} value={mForm.sucursal_id}
         onChange={(id)=>setMForm(f=>({...f,sucursal_id:id}))}/>
       <FL>Fecha</FL>
@@ -1406,7 +1408,7 @@ export default function App(){
       </div>
       <input type="date" style={S.input} value={mForm.fecha} onChange={e=>setMForm(f=>({...f,fecha:e.target.value}))}/>
 
-      <FL>¿Qué se tiró? *</FL>
+      <FL>¿Qué se tiró?</FL>
       <div style={S.chipRow}>{INSUMOS_MERMA.map(o=><Chip key={o} active={mForm.insumo===o} color={ROSA}
         onClick={()=>setMForm(f=>({...f,insumo:o,unidad:unidadesMerma(o)[0],costo_unit:""}))}>{o==="Fresa"?"Fresa":o}</Chip>)}</div>
       {mForm.insumo==="Otro"&&(
@@ -1414,7 +1416,7 @@ export default function App(){
           onChange={e=>setMForm(f=>({...f,insumo_otro:e.target.value}))}/>
       )}
 
-      <FL>Cantidad *</FL>
+      <FL>¿Cuánto?</FL>
       <div style={{display:"flex",gap:8,alignItems:"center"}}>
         <input type="number" inputMode="decimal" style={{...S.input,flex:1,fontSize:24,fontWeight:800,color:ROSA}}
           placeholder="0" value={mForm.cantidad} onChange={e=>setMForm(f=>({...f,cantidad:e.target.value}))}/>
@@ -1427,7 +1429,7 @@ export default function App(){
         <div style={{fontSize:12,color:GRIS_TEXT,marginTop:6}}>= {+kgPrev.toFixed(2)} kg de fresa</div>
       )}
 
-      <FL>Motivo</FL>
+      <FL>¿Por qué?</FL>
       <div style={S.chipRow}>{MOTIVOS_MERMA.map(o=><Chip key={o} active={mForm.motivo===o} color={GRIS_MED}
         onClick={()=>setMForm(f=>({...f,motivo:f.motivo===o?"":o}))}>{o}</Chip>)}</div>
 
@@ -1441,24 +1443,23 @@ export default function App(){
       )}
       {verNum&&(
         <div style={{background:ROSA_BG,border:`1px solid ${ROSA}33`,borderRadius:14,padding:"14px 16px",marginTop:16}}>
-          <div style={{fontSize:11,color:ROSA,fontWeight:800,letterSpacing:0.5}}>VALOR DE LA MERMA</div>
-          <div style={{fontSize:28,fontWeight:900,color:ROSA_DARK,lineHeight:1.2}}>{valor!=null?fmtMXN(+valor.toFixed(2)):"—"}</div>
+          <div style={{fontSize:12.5,color:GRIS_MED,fontWeight:600}}>Valor de lo que se tiró</div>
+          <div style={{fontFamily:LILITA,fontSize:30,color:ROSA_DARK,lineHeight:1.2}}>{valor!=null?fmtMXN(+valor.toFixed(2)):"—"}</div>
           <div style={{fontSize:11,color:GRIS_TEXT,marginTop:2}}>
             {mForm.insumo==="Fresa"
               ?(iF?`Con la última compra (${iF.fecha}): ${fmtMXN(+iF.precioKg.toFixed(2))}/kg`:"Aún no hay compras de fresa para calcular el precio")
               :(cu!=null?`${fmtMXN(+cu.toFixed(2))} por ${mForm.unidad}`:"Sin costo: se guarda la cantidad sin valor en pesos")}
+            {" · No se suma a gastos: ya se pagó en la compra."}
           </div>
         </div>
       )}
 
-      <FL>¿Quién registra?</FL>
-      <div style={S.chipRow}>{EQUIPO_APP.map(o=><Chip key={o} active={mForm.quien===o} color={ROSA} onClick={()=>setMForm(f=>({...f,quien:o}))}>{o}</Chip>)}</div>
       <FL>Nota</FL>
       <textarea style={{...S.input,height:56,resize:"none"}} value={mForm.nota} onChange={e=>setMForm(f=>({...f,nota:e.target.value}))}/>
       {error&&<div style={S.errorBanner}>{error}</div>}
       <button onClick={saveMerma} disabled={!listo}
         style={{...S.btnPri,opacity:listo?1:0.4,background:mSaved?VERDE:ROSA}}>
-        {mSaved?"¡Guardada!":!mForm.sucursal_id?"Selecciona una sucursal":"Guardar merma"}
+        {mSaved?"Guardada":!mForm.sucursal_id?"Elige la tienda":!insNombre?"Elige qué se tiró":!(num(mForm.cantidad)>0)?"Pon cuánto se tiró":"Guardar merma"}
       </button>
 
       {mForm.sucursal_id&&delDia.length>0&&(
@@ -1473,7 +1474,7 @@ export default function App(){
                 </div>
                 {verNum&&<div style={{fontSize:14,fontWeight:900,color:ROSA}}>{m.monto!=null?fmtMXN(num(m.monto)):"—"}</div>}
                 {(verNum||m.quien===usuarioActual)&&(
-                  <button onClick={()=>deleteMerma(m.id)} style={{background:"none",border:"none",color:"#C58E99",fontSize:16,cursor:"pointer",padding:4}}>✕</button>
+                  <button onClick={()=>deleteMerma(m.id)} style={{background:"none",border:"none",color:ROSA,fontSize:12.5,fontWeight:700,cursor:"pointer",padding:"8px 0 8px 6px",fontFamily:"inherit"}}>Borrar</button>
                 )}
               </div>
             ))}
