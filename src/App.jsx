@@ -234,6 +234,7 @@ export default function App(){
   const[ventasRaw,setVentas]=useState([]);
   const[recoleccionesRaw,setRecolecciones]=useState([]);
   const[mermasRaw,setMermas]=useState([]);
+  const[ventasPos,setVentasPos]=useState([]); // venta total por día y tienda, traída del punto de venta (solo la ven los socios)
   const[mForm,setMForm]=useState(MFORM0);
   const[mSaved,setMSaved]=useState(false);
   const[sucursalesRaw,setSucursales]=useState([]);
@@ -265,6 +266,15 @@ export default function App(){
   const ventas=ventasRaw.filter(deEmpresa);
   const recolecciones=recoleccionesRaw.filter(deEmpresa);
   const mermas=mermasRaw.filter(deEmpresa);
+  const ventasPosE=ventasPos.filter(deEmpresa);
+  // Venta del mes: la completa del punto de venta si ya llegó; si no, solo el efectivo capturado
+  const ventaMesDe=(mk,sucId=null,respetaFiltro=true)=>{
+    const suc=sucId!=null?sucId:(respetaFiltro?sucursalActiva:null);
+    const f=ventasPosE.filter(v=>monthKey(v.fecha)===mk&&(suc==null||v.sucursal_id===suc));
+    if(f.length>0)return{total:f.reduce((a,v)=>a+num(v.total),0),pos:true,dias:new Set(f.map(v=>v.fecha)).size};
+    const c=ventas.filter(v=>monthKey(v.fecha)===mk&&(sucId==null||v.sucursal_id===sucId));
+    return{total:c.reduce((a,v)=>a+num(v.efectivo),0),pos:false,dias:new Set(c.map(v=>v.fecha)).size};
+  };
   // Si la sucursal guardada en el teléfono es de la otra empresa, regresar a "Todas"
   useEffect(()=>{
     if(sucursalActiva!=null&&sucursalesRaw.length>0&&!sucursalesRaw.some(s=>s.id===sucursalActiva&&empresaDe(s)===empresaActiva))
@@ -378,6 +388,14 @@ export default function App(){
   const fetchG=async()=>{const{data}=await sb.from("gastos").select("*").is("borrado_at",null).order("fecha",{ascending:false});if(data)setGastos(data);};
   const fetchV=async()=>{const{data}=await sb.from("ventas").select("*").order("fecha",{ascending:false});if(data)setVentas(data);};
   const fetchR=async()=>{const{data}=await sb.from("recolecciones").select("*").order("created_at",{ascending:false});if(data)setRecolecciones(data);};
+  const fetchVP=async()=>{
+    const cols="fecha,sucursal_id,total,ordenes,efectivo,tarjeta,otros,fuente";
+    const a=await sb.from("ventas_pos_dia").select(cols).order("fecha",{ascending:false}).range(0,999);
+    if(a.error||!a.data)return;
+    let filas=a.data;
+    if(filas.length===1000){const b=await sb.from("ventas_pos_dia").select(cols).order("fecha",{ascending:false}).range(1000,1999);if(b.data)filas=filas.concat(b.data);}
+    setVentasPos(filas);
+  };
   const fetchM=async()=>{const{data}=await sb.from("mermas").select("*").order("fecha",{ascending:false});if(data)setMermas(data);};
   const fetchS=async()=>{const{data}=await sb.from("sucursales").select("*").order("orden",{ascending:true});if(data)setSucursales(data.map(x=>({...x,color:ROSA,emoji:""})));};
   const fetchC=async()=>{
@@ -438,7 +456,7 @@ export default function App(){
   useEffect(()=>{
     if(sesionOk===null)return;
     if(!sesionOk){setLoading(false);return;}
-    (async()=>{setLoading(true);await Promise.all([fetchG(),fetchV(),fetchR(),fetchS(),fetchC(),fetchT(),fetchM()]);setLoading(false);})();
+    (async()=>{setLoading(true);await Promise.all([fetchG(),fetchV(),fetchR(),fetchS(),fetchC(),fetchT(),fetchM(),fetchVP()]);setLoading(false);})();
     const uid=Math.random().toString(36).slice(2);
     const chG=sb.channel("g-"+uid).on("postgres_changes",{event:"*",schema:"public",table:"gastos"},fetchG).subscribe();
     const chV=sb.channel("v-"+uid).on("postgres_changes",{event:"*",schema:"public",table:"ventas"},fetchV).subscribe();
@@ -448,6 +466,19 @@ export default function App(){
     const chC=sb.channel("c-"+uid).on("postgres_changes",{event:"*",schema:"public",table:"categorias"},fetchC).subscribe();
     return()=>{sb.removeChannel(chG);sb.removeChannel(chV);sb.removeChannel(chR);sb.removeChannel(chS);sb.removeChannel(chC);sb.removeChannel(chM);};
   },[sesionOk]);
+
+  // Subir el ticket a un gasto ya guardado (solo agrega la foto, no cambia nada más)
+  const subirTicket=async(g,file)=>{
+    if(!file||!g||g.foto)return;
+    const ext=file.name.split(".").pop().toLowerCase();
+    const path=`tickets/${Date.now()}.${ext}`;
+    const{error:ue}=await sb.storage.from("tickets").upload(path,file,{contentType:file.type});
+    if(ue){avisoFlotante("No se pudo subir la foto");return;}
+    const{data}=sb.storage.from("tickets").getPublicUrl(path);
+    const{error:e2}=await sb.from("gastos").update({foto:data.publicUrl}).eq("id",g.id).is("foto",null);
+    if(e2){avisoFlotante("No se pudo guardar el ticket");return;}
+    await fetchG();avisoFlotante("Ticket guardado");
+  };
 
   // ── FOTO UPLOAD ───────────────────────────────────────────────────────────
   const handleFoto=async(e)=>{
@@ -1916,6 +1947,7 @@ export default function App(){
     const lista=listaCompleta.sort((a,b)=>b.fecha.localeCompare(a.fecha));
     const ventasMes=ventas.filter(v=>monthKey(v.fecha)===mk);
     const totalVentasMes=ventasMes.reduce((s,v)=>s+num(v.efectivo),0);
+    const vTot=ventaMesDe(mk);const ventaTot=vTot.total; // venta completa (o efectivo si aún no hay)
     const credMes=gMes(mk).filter(g=>g.tipo_pago==="credito"&&!g.pagado);
     const totCred=credMes.reduce((s,g)=>s+num(g.monto),0);
     const diasConV=ventasMes.length;
@@ -1942,14 +1974,15 @@ export default function App(){
     // ── COMPARACIÓN MES ANTERIOR (para mostrar tendencia ▲▼) ──
     const mkPrev=(()=>{const [y,m]=mk.split("-").map(Number);const d=new Date(y,m-2,1);return monthKey(d.toISOString());})();
     const tgPrev=totG(mkPrev);
-    const tvPrev=ventas.filter(v=>monthKey(v.fecha)===mkPrev).reduce((s,v)=>s+num(v.efectivo),0);
+    const tvPrev=ventaMesDe(mkPrev).total;
     const diff=(curr,prev)=>{if(!prev)return null;const pct=Math.round(((curr-prev)/prev)*100);return{pct,up:pct>=0};};
-    const diffVentas=diff(totalVentasMes,tvPrev);
+    const diffVentas=diff(ventaTot,tvPrev);
     const diffGastos=diff(tg,tgPrev);
     return(
       <Screen title={`Resumen ${monthLabel(mk)}`} onBack={()=>setView("inicio")}
         action={<ExportBtn onClick={()=>exportExcel(gastos,ventas,recolecciones,mk,sucursales,sucursalActiva,cats,mermas)}/>}>
 
+        <PestanasResumen activa="mes" setView={setView}/>
         {/* ═══ HERO: BALANCES + MINI-CARDS ═══ */}
         <div style={{marginBottom:14}}>
           {/* Selector de mes + título */}
@@ -1961,30 +1994,30 @@ export default function App(){
             </button>
           </div>
 
-          {/* Dos balances grandes lado a lado */}
+          {/* Lo que queda del mes y la venta */}
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:10}}>
-            {/* Balance total */}
-            <div style={{background:`linear-gradient(135deg, ${ROSA} 0%, #C2185B 100%)`,borderRadius:16,padding:"14px 14px 12px",color:BLANCO,boxShadow:"0 4px 14px rgba(166,24,46,0.2)"}}>
-              <div style={{fontSize:10,color:"rgba(255,255,255,0.85)",fontWeight:800,textTransform:"uppercase",letterSpacing:0.6,marginBottom:4}}>Total</div>
-              <div style={{fontSize:22,fontWeight:900,letterSpacing:-0.5,color:totalVentasMes-tg>=0?"#FDEEF1":"#FDEEF1",lineHeight:1.1}}>
-                {totalVentasMes-tg>=0?"+":""}{fmtMXN(totalVentasMes-tg)}
-              </div>
-              <div style={{fontSize:10,color:"rgba(255,255,255,0.7)",marginTop:4}}>Ventas − todos los gastos</div>
+            <div style={{background:ROSA,borderRadius:16,padding:"14px 14px 12px",color:BLANCO}}>
+              <div style={{fontSize:11,color:"rgba(255,255,255,0.85)",fontWeight:700,marginBottom:4}}>Queda del mes</div>
+              <div style={{fontFamily:LILITA,fontSize:24,lineHeight:1.1}}>{fmtMXN(ventaTot-tg)}</div>
+              <div style={{fontSize:11,color:"rgba(255,255,255,0.8)",marginTop:4}}>{vTot.pos?`Venta total − todos los gastos${ventaTot>0?` · ${Math.round((ventaTot-tg)/ventaTot*100)}%`:""}`:"Solo efectivo − todos los gastos"}</div>
             </div>
-            {/* Balance efectivo (caja) */}
-            <div style={{background:`linear-gradient(135deg, ${VERDE} 0%, #672626 100%)`,borderRadius:16,padding:"14px 14px 12px",color:BLANCO,boxShadow:"0 4px 14px rgba(46,125,50,0.2)"}}>
-              <div style={{fontSize:10,color:"rgba(255,255,255,0.85)",fontWeight:800,textTransform:"uppercase",letterSpacing:0.6,marginBottom:4}}>En caja</div>
-              <div style={{fontSize:22,fontWeight:900,letterSpacing:-0.5,color:totalVentasMes-tgEfectivo>=0?"#FDEEF1":"#FDEEF1",lineHeight:1.1}}>
-                {totalVentasMes-tgEfectivo>=0?"+":""}{fmtMXN(totalVentasMes-tgEfectivo)}
-              </div>
-              <div style={{fontSize:10,color:"rgba(255,255,255,0.7)",marginTop:4}}>Ventas − gastos en efectivo</div>
-            </div>
+            {vTot.pos
+              ?<div style={{background:BLANCO,border:`1px solid ${LINEA}`,borderRadius:16,padding:"14px 14px 12px"}}>
+                 <div style={{fontSize:11,color:GRIS_MED,fontWeight:700,marginBottom:4}}>Venta total</div>
+                 <div style={{fontFamily:LILITA,fontSize:24,lineHeight:1.1,color:ROSA_DARK}}>{fmtMXN(ventaTot)}</div>
+                 <div style={{fontSize:11,color:GRIS_MED,marginTop:4}}>Punto de venta · {vTot.dias} días · con IVA</div>
+               </div>
+              :<div style={{background:BLANCO,border:`1px solid ${LINEA}`,borderRadius:16,padding:"14px 14px 12px"}}>
+                 <div style={{fontSize:11,color:GRIS_MED,fontWeight:700,marginBottom:4}}>En caja</div>
+                 <div style={{fontFamily:LILITA,fontSize:24,lineHeight:1.1,color:ROSA_DARK}}>{fmtMXN(totalVentasMes-tgEfectivo)}</div>
+                 <div style={{fontSize:11,color:GRIS_MED,marginTop:4}}>Efectivo − gastos en efectivo. Este mes no tiene venta completa.</div>
+               </div>}
           </div>
 
           {/* Cuatro mini-cards: Ventas, Efectivo, Otros, Recolectado */}
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
             <div style={{background:BLANCO,borderRadius:12,padding:"10px 12px",boxShadow:"0 2px 8px rgba(0,0,0,0.05)",borderLeft:`3px solid ${VERDE}`}}>
-              <div style={{fontSize:10,color:GRIS_TEXT,fontWeight:800,textTransform:"uppercase",letterSpacing:0.4}}>Ventas</div>
+              <div style={{fontSize:10,color:GRIS_TEXT,fontWeight:800,textTransform:"uppercase",letterSpacing:0.4}}>Efectivo que entró</div>
               <div style={{fontSize:16,fontWeight:900,color:VERDE,marginTop:2}}>{fmtMXN(totalVentasMes)}</div>
             </div>
             <div style={{background:BLANCO,borderRadius:12,padding:"10px 12px",boxShadow:"0 2px 8px rgba(0,0,0,0.05)",borderLeft:`3px solid ${AZUL}`}}>
@@ -2068,7 +2101,7 @@ export default function App(){
                 <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:16}}>
                   <div style={{background:BLANCO,borderRadius:12,padding:"12px 14px",boxShadow:"0 2px 8px rgba(0,0,0,0.05)",borderTop:`3px solid ${VERDE}`}}>
                     <div style={{fontSize:10,color:VERDE,fontWeight:800,marginBottom:4}}>VENTAS</div>
-                    <div style={{fontSize:17,fontWeight:900,color:VERDE}}>{fmtMXN(totalVentasMes)}</div>
+                    <div style={{fontSize:17,fontWeight:900,color:VERDE}}>{fmtMXN(ventaTot)}</div>
                     <div style={{fontSize:10,color:GRIS_TEXT,marginTop:2}}>{fmtMXN(tvPrev)} mes pasado</div>
                     {diffVentas&&<div style={{fontSize:11,fontWeight:800,color:diffVentas.up?VERDE:"#A6182E",marginTop:2}}>{diffVentas.up?"▲":"▼"} {Math.abs(diffVentas.pct)}%</div>}
                   </div>
@@ -2116,7 +2149,7 @@ export default function App(){
                 const vMesS=ventas.filter(v=>v.sucursal_id===s.id&&monthKey(v.fecha)===mk);
                 const rMesS=recolecciones.filter(r=>r.sucursal_id===s.id&&monthKey(r.fecha_recoleccion)===mk);
                 const gt=gMesS.reduce((a,g)=>a+num(g.monto),0);
-                const vt=vMesS.reduce((a,v)=>a+num(v.efectivo),0);
+                const vt=ventaMesDe(mk,s.id).total;
                 const rt=rMesS.reduce((a,r)=>a+num(r.monto_fisico??r.monto_total),0);
                 const ge=gMesS.filter(g=>g.forma==="Efectivo").reduce((a,g)=>a+num(g.monto),0);
                 // Pendiente: días con venta en esta sucursal cuya (fecha,suc) no esté cubierta por una reco de la misma suc
@@ -2516,21 +2549,28 @@ export default function App(){
     const dataBarras=ultimos6.map(mk=>({
       mes:monthLabel(mk).slice(0,3),
       gastos:totG(mk),
-      ventas:ventas.filter(v=>monthKey(v.fecha)===mk).reduce((s,v)=>s+num(v.efectivo),0),
+      ventas:ventaMesDe(mk).total,
       recolectado:recolecciones.filter(r=>monthKey(r.fecha_recoleccion)===mk).reduce((s,r)=>s+num(r.monto_total),0),
     }));
     const maxVal=Math.max(...dataBarras.flatMap(d=>[d.gastos,d.ventas]),1);
     const mk=currentMK;
-    const tvM=ventas.filter(v=>monthKey(v.fecha)===mk).reduce((s,v)=>s+num(v.efectivo),0);
+    const tvM=ventaMesDe(mk).total;
+    const efectivoM=ventas.filter(v=>monthKey(v.fecha)===mk).reduce((s,v)=>s+num(v.efectivo),0);
     const tgM=totG(mk);
     const balance=tvM-tgM;
     // Desglose gastos del mes por método (efectivo vs otros)
     const tgEfectivoM=gMes(mk).filter(g=>g.forma==="Efectivo").reduce((s,g)=>s+num(g.monto),0);
     const tgOtrosM=tgM-tgEfectivoM;
-    const balanceEfectivo=tvM-tgEfectivoM;
+    const balanceEfectivo=efectivoM-tgEfectivoM;
     // Dias de venta ultimos 30 dias
-    const ventasOrdenadas=[...ventas].sort((a,b)=>a.fecha.localeCompare(b.fecha)).slice(-30);
-    const promedioVenta=ventasOrdenadas.length?ventasOrdenadas.reduce((s,v)=>s+num(v.efectivo),0)/ventasOrdenadas.length:0;
+    // Venta por día (todas las tiendas del filtro): la completa si existe, si no el efectivo
+    const porFecha={};
+    const basePos=ventasPosE.filter(v=>sucursalActiva==null||v.sucursal_id===sucursalActiva);
+    if(basePos.length>0)basePos.forEach(v=>{porFecha[v.fecha]=(porFecha[v.fecha]||0)+num(v.total);});
+    else ventas.forEach(v=>{porFecha[v.fecha]=(porFecha[v.fecha]||0)+num(v.efectivo);});
+    const fechasV=Object.keys(porFecha).sort();
+    const ult30=fechasV.slice(-30);
+    const promedioVenta=ult30.length?ult30.reduce((s,f)=>s+porFecha[f],0)/ult30.length:0;
     // Top 3 proveedores por gasto total
     const gastosPorConcepto={};
     gastos.forEach(g=>{if(!gastosPorConcepto[g.concepto])gastosPorConcepto[g.concepto]=0;gastosPorConcepto[g.concepto]+=g.monto;});
@@ -2539,19 +2579,20 @@ export default function App(){
     // Días de semana con más ventas
     const ventasPorDia={};
     const diasNombres=["Dom","Lun","Mar","Mié","Jue","Vie","Sáb"];
-    ventas.forEach(v=>{const d=new Date(v.fecha+"T12:00:00").getDay();if(!ventasPorDia[d])ventasPorDia[d]={total:0,count:0};ventasPorDia[d].total+=(v.efectivo||0);ventasPorDia[d].count++;});
+    fechasV.slice(-120).forEach(f=>{const d=new Date(f+"T12:00:00").getDay();if(!ventasPorDia[d])ventasPorDia[d]={total:0,count:0};ventasPorDia[d].total+=porFecha[f];ventasPorDia[d].count++;});
     const avgPorDia=diasNombres.map((_,i)=>ventasPorDia[i]?ventasPorDia[i].total/ventasPorDia[i].count:0);
     const maxAvgDia=Math.max(...avgPorDia,1);
 
     return(
-      <Screen title="Tendencias" onBack={()=>setView("inicio")} action={<ExportBtn onClick={()=>exportExcel(gastos,ventas,recolecciones,null,sucursales,sucursalActiva,cats,mermas)} label="Excel"/>}>
+      <Screen title="Resumen" onBack={()=>setView("inicio")} action={<ExportBtn onClick={()=>exportExcel(gastos,ventas,recolecciones,null,sucursales,sucursalActiva,cats,mermas)} label="Excel"/>}>
+        <PestanasResumen activa="tend" setView={setView}/>
 
         {/* KPIs del mes */}
         <ST>Este mes — {monthLabel(mk)}</ST>
         <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:16}}>
           {[
-            {label:"Ventas",val:tvM,color:VERDE},
-            {label:"Prom/día",val:promedioVenta,color:AZUL},
+            {label:"Venta del mes",val:tvM,color:VERDE},
+            {label:"Venta promedio por día",val:Math.round(promedioVenta),color:AZUL},
             {label:"Gastos efectivo",val:tgEfectivoM,color:ROSA},
             {label:"Gastos otros",val:tgOtrosM,color:AZUL},
             {label:"Balance total",val:balance,color:balance>=0?VERDE:"#A6182E"},
@@ -2602,14 +2643,14 @@ export default function App(){
               const esMejor=avgPorDia[i]===Math.max(...avgPorDia);
               return(
                 <div key={i} style={{flex:1,display:"flex",flexDirection:"column",alignItems:"center",gap:3}}>
-                  <div style={{width:"100%",background:esMejor?VERDE:GRIS_LIGHT,borderRadius:"4px 4px 0 0",height:`${pct}%`,minHeight:avgPorDia[i]>0?4:0,transition:"height 0.5s"}}/>
+                  <div style={{width:"100%",background:esMejor?ROSA:"#FD9CB3",borderRadius:"4px 4px 0 0",height:Math.round(pct*0.6),minHeight:avgPorDia[i]>0?4:0}}/>
                   <div style={{fontSize:9,fontWeight:esMejor?900:600,color:esMejor?VERDE:GRIS_TEXT}}>{dia}</div>
                 </div>
               );
             })}
           </div>
           <div style={{fontSize:11,color:GRIS_TEXT,marginTop:10,textAlign:"center"}}>
-            Promedio de venta efectivo por día de la semana
+            Promedio de venta por día de la semana (últimos 4 meses)
           </div>
         </div>
 
@@ -2755,7 +2796,7 @@ export default function App(){
       <Screen title="Más" onBack={()=>setView("inicio")}>
         <Grupo titulo="Dinero">
           <Op t="Por pagar y tarjetas" s={`${creditosPendientes.length} crédito${creditosPendientes.length!==1?"s":""} pendiente${creditosPendientes.length!==1?"s":""}`} onClick={()=>setView("creditos")}/>
-          <Op t="Tendencias" s="Venta y gastos por mes, días fuertes, proveedores" onClick={()=>setView("analitica")} ultima={!hayG2}/>
+          <Op t="Resumen y tendencias" s="El mes, venta por tienda, días fuertes, proveedores" onClick={()=>setView("resumen")} ultima={!hayG2}/>
           {hayG2&&<Op t="Groventia Group" s="Inversión, abonos y presupuesto de apertura" onClick={()=>setView("inversionistas")} ultima/>}
         </Grupo>
         <Grupo titulo="Ajustes">
@@ -2852,6 +2893,15 @@ export default function App(){
               </button>
             ))}
           </div>
+          {empresaActiva==="G2"&&(
+            <button onClick={()=>setView("inversionistas")} style={{...tarjeta,display:"flex",alignItems:"center",gap:12,padding:"12px 14px",textAlign:"left",cursor:"pointer",fontFamily:"inherit"}}>
+              <span style={{flex:1,minWidth:0}}>
+                <span style={{display:"block",fontSize:14.5,fontWeight:700,color:GRIS_DARK}}>Inversión de Groventia Group</span>
+                <span style={{display:"block",fontSize:12.5,color:GRIS_MED}}>Lo invertido, abonos y presupuesto de apertura. Estas cifras no se mezclan con las otras tiendas.</span>
+              </span>
+              <span aria-hidden="true" style={{fontSize:20,color:"#C58E99"}}>›</span>
+            </button>
+          )}
           <div style={{marginTop:6}}>
             <div style={tituloSec}>Te toca a ti</div>
             <div style={tarjeta}>
@@ -2878,7 +2928,7 @@ export default function App(){
               <Renglon casilla={ventaOk} t="Venta de ayer" s={ventaOk?"Ya está la de todas las tiendas":`Van ${ventasAyer.filter(id=>tiendasConVenta.includes(id)).length} de ${tiendasConVenta.length} tiendas`} accion={ventaOk?"Ver":"Capturar"} onClick={()=>setView("ventas")}/>
               <Renglon casilla={montoPendiente<=0} t="Recolectar efectivo" s={montoPendiente>0?`${diasPendientes.length} día${diasPendientes.length!==1?"s":""} sin recolectar`:"No hay efectivo pendiente"} accion="Recolectar" onClick={()=>setView("recoleccion")}/>
               <Renglon casilla={mermaHoy.length>0} t="Merma del día" s={mermaHoy.length>0?`${mermaHoy.length} registro${mermaHoy.length!==1?"s":""} entre ayer y hoy`:"Si se tiró algo, anótalo"} accion="Anotar" onClick={()=>setView("merma")} ultima={sinTicket.length===0}/>
-              {sinTicket.length>0&&<Renglon casilla={false} t="Tickets sin foto" s={`${sinTicket.length} gasto${sinTicket.length!==1?"s":""} de hoy sin comprobante`} ultima/>}
+              {sinTicket.length>0&&<Renglon casilla={false} t="Tickets sin foto" s={`${sinTicket.length} gasto${sinTicket.length!==1?"s":""} de hoy sin comprobante. Súbelo abajo, en cada gasto.`} ultima/>}
             </div>
           </div>
         </div>
@@ -2898,7 +2948,7 @@ export default function App(){
       {todayG.length>0&&(
         <div style={{padding:"18px 18px 0"}}>
           <div style={tituloSec}>{esDir?"Lo de hoy":"Lo último que registraste"}</div>
-          {todayG.slice(0,4).map(g=><GastoRow key={g.id} g={g} onDelete={deleteGasto} onEdit={startEdit} inusual={esInusual(g.cat,g.monto)} canEdit={usuarioActual==="Andres"||usuarioActual==="José Luis"||(usuarioActual!=="Apolo"&&g.quien===usuarioActual)} canSeeNumbers={PUEDE_VER_NUMEROS.includes(usuarioActual)} sucursalLabel={mkSucLabel(g.sucursal_id)} cats={cats}/>)}
+          {todayG.slice(0,esDir?4:60).map(g=><GastoRow key={g.id} g={g} onDelete={deleteGasto} onEdit={startEdit} inusual={esInusual(g.cat,g.monto)} canEdit={usuarioActual==="Andres"||usuarioActual==="José Luis"||(usuarioActual!=="Apolo"&&g.quien===usuarioActual)} canSeeNumbers={PUEDE_VER_NUMEROS.includes(usuarioActual)} sucursalLabel={mkSucLabel(g.sucursal_id)} cats={cats} onTicket={g.quien===usuarioActual&&!g.foto&&!g.grupo?subirTicket:null}/>)}
         </div>
       )}
       <div style={{height:24}}/>
@@ -4098,6 +4148,15 @@ function InversionistasView({sucursalesRaw,ventasRaw,usuarioActual,setView}){
   );
 }
 
+function PestanasResumen({activa,setView}){
+  const b=(sel)=>({minHeight:42,borderRadius:10,border:"none",background:sel?BLANCO:"transparent",color:sel?ROSA_DARK:GRIS_MED,fontSize:13.5,fontWeight:sel?700:600,cursor:"pointer",fontFamily:"inherit"});
+  return(
+    <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",background:LINEA,borderRadius:12,padding:3,marginBottom:14}}>
+      <button style={b(activa==="mes")} onClick={()=>setView("resumen")}>El mes</button>
+      <button style={b(activa==="tend")} onClick={()=>setView("analitica")}>Tendencias</button>
+    </div>
+  );
+}
 function Screen({title,onBack,action,children}){
   return(
     <div style={{...S.root,paddingBottom:40}}>
@@ -4111,7 +4170,9 @@ function Screen({title,onBack,action,children}){
   );
 }
 
-function GastoRow({g,onDelete,onEdit,inusual,canEdit,canSeeNumbers=true,sucursalLabel=null,cats=CATS_DEFAULT}){
+function GastoRow({g,onDelete,onEdit,inusual,canEdit,canSeeNumbers=true,sucursalLabel=null,cats=CATS_DEFAULT,onTicket=null}){
+  const ticketRef=useRef(null);
+  const[subiendo,setSubiendo]=useState(false);
   const cat=cats.find(c=>c.id===g.cat)||cats.find(c=>c.id==="otros")||CATS_DEFAULT[10];
   const[confirm,setConfirm]=useState(false);
   const[showFoto,setShowFoto]=useState(false);
@@ -4135,7 +4196,11 @@ function GastoRow({g,onDelete,onEdit,inusual,canEdit,canSeeNumbers=true,sucursal
           {g.nota&&<div style={{fontSize:12.5,color:GRIS_DARK,marginTop:3,whiteSpace:"pre-line"}}>{g.nota}</div>}
           <div style={{display:"flex",gap:14,flexWrap:"wrap",marginTop:2}}>
             {g.foto?<button onClick={()=>setShowFoto(!showFoto)} style={lnk}>{showFoto?"Ocultar ticket":"Ver ticket"}</button>
-              :<span style={{fontSize:12.5,color:GRIS_TEXT,padding:"6px 0"}}>Sin ticket</span>}
+              :onTicket
+                ?<><input ref={ticketRef} type="file" accept="image/*,application/pdf" style={{display:"none"}}
+                     onChange={async e=>{const f=e.target.files[0];if(!f)return;setSubiendo(true);await onTicket(g,f);setSubiendo(false);}}/>
+                   <button disabled={subiendo} onClick={()=>ticketRef.current&&ticketRef.current.click()} style={lnk}>{subiendo?"Subiendo…":"Subir ticket"}</button></>
+                :<span style={{fontSize:12.5,color:GRIS_TEXT,padding:"6px 0"}}>Sin ticket</span>}
             {canEdit&&<button onClick={()=>onEdit&&onEdit(g)} style={lnk}>Editar</button>}
             {canEdit&&(confirm
               ?<button onClick={()=>{onDelete(g.id);setConfirm(false);}} style={{...lnk,background:ROSA,color:BLANCO,borderRadius:8,padding:"6px 10px"}}>Sí, borrar</button>

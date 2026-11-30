@@ -50,3 +50,10 @@ Las **11 categorías hardcoded** ahora viven en una tabla de Supabase y se admin
 - Recolección: botón para aprobar de un jalón las que cuadran (las que traen faltante se revisan una por una) e historial del mes con "Ver meses anteriores".
 - Venta, compra de fresa y merma: quien registra ya viene puesto (quien entró) y solo aparecen Andrés, José Luis y Apolo.
 - Montos negativos como "−$150,205" y sin decimales de más.
+
+## 30-nov-2026 · Rediseño, etapa 3
+- Resumen con la venta completa: se trae cada 30 minutos del punto de venta (tabla `ventas_pos_dia`; antes del 3-nov usa el histórico de Parrot). "Queda del mes" = venta total − todos los gastos. Solo la ven los socios.
+- Resumen y Tendencias en una sola sección con dos pestañas; la comparativa por tienda y la gráfica de 6 meses usan la venta completa.
+- Arreglada la gráfica de "qué días se vende más" (las barras no se dibujaban).
+- Quien registró un gasto puede subirle el ticket después desde la portada ("Subir ticket"), sin poder cambiar nada más.
+- Portada de Groventia Group con acceso a la inversión.
