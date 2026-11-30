@@ -10,8 +10,8 @@ const ROSA="#A6182E",ROSA_DARK="#672626",ROSA_BG="#FDF6F7",BLANCO="#FFFFFF";
 // Marca Lady Fresa: vino, líneas rosadas, Lilita One para títulos y DM Sans para texto
 const LINEA="#F3D9DF",LINEA2="#EAC6CE",LILITA="'Lilita One','DM Sans',system-ui,sans-serif";
 const GRIS_DARK="#1A0508",GRIS_MED="#6E4A51",GRIS_LIGHT="#FBF1F3",GRIS_TEXT="#8F6A71";
-const VERDE="#2E7D32",VERDE_BG="#E8F5E9",AMBAR="#F57F17",AMBAR_BG="#FFF8E1";
-const AZUL="#1565C0",AZUL_BG="#E3F2FD";
+const VERDE="#672626",VERDE_BG="#FDEEF1",AMBAR="#A6182E",AMBAR_BG="#FDEEF1";
+const AZUL="#672626",AZUL_BG="#FDEEF1";
 
 // Categorías por defecto (fallback). El estado real se lee de Supabase tabla `categorias`.
 // Si Supabase falla o tarda, la app usa estas mientras tanto.
@@ -29,8 +29,9 @@ const CATS_DEFAULT=[
   {id:"otros",label:"Otros",emoji:"📦",color:"#546E7A"},
 ];
 // Convertir filas de tabla `categorias` (Supabase) al shape interno {id,label,emoji,color}
-const catRowToObj=(r)=>({id:r.cat_key,label:r.nombre,emoji:r.emoji||"📦",color:r.color||"#546E7A",sucursal_id:r.sucursal_id,_dbId:r.id,activa:r.activa!==false,orden:r.orden||0});
-const EQUIPO=["Hugo","Sofía","Nueva","José Luis","Jefeson","Andres","Apolo"];
+const catRowToObj=(r)=>({id:r.cat_key,label:r.nombre,emoji:"",color:"#672626",sucursal_id:r.sucursal_id,_dbId:r.id,activa:r.activa!==false,orden:r.orden||0});
+const EQUIPO=["Hugo","Sofía","Nueva","José Luis","Jefeson","Andres","Apolo"]; // personas a las que se les puede asignar un faltante
+const EQUIPO_APP=["Andres","José Luis","Apolo"]; // quienes capturan en el app
 const PUEDE_VER_NUMEROS=["José Luis","Andres"]; // Solo ellos ven resúmenes y cifras
 const PUEDE_ADMIN_SUC=["Andres","José Luis"]; // Pueden crear/editar/desactivar sucursales
 const PUEDE_ADMIN_CAT=["Andres","José Luis"]; // Pueden crear/editar/desactivar categorías
@@ -64,7 +65,7 @@ const SUC_COLORS=["#E8175D","#1565C0","#2E7D32","#F57F17","#6A1B9A","#00838F","#
 const SUC_EMOJIS=["🍓","🍦","🧁","🍰","🥐","🍪","🍨","🍫"];
 
 const todayISO=()=>new Date().toLocaleDateString("en-CA",{timeZone:"America/Mexico_City"});
-const fmtMXN=(n)=>n!=null?`$${Number(n).toLocaleString("es-MX")}`:"—";
+const fmtMXN=(n)=>{if(n==null||n==="")return"—";const v=Number(n);if(isNaN(v))return"—";return(v<0?"−$":"$")+Math.abs(v).toLocaleString("es-MX",{maximumFractionDigits:2});};
 const monthKey=(d)=>d?.slice(0,7)??"";
 const monthLabel=(k)=>{
   if(!k)return"";
@@ -75,6 +76,10 @@ const monthLabel=(k)=>{
 const addDays=(iso,n)=>{const d=new Date(iso);d.setDate(d.getDate()+n);return d.toISOString().slice(0,10);};
 const diasEntre=(a,b)=>Math.round((new Date(b)-new Date(a))/86400000);
 const yesterdayISO=()=>addDays(todayISO(),-1);
+// "lun 30 nov" (y el año solo si no es el actual)
+const fmtDia=(iso)=>{if(!iso)return"";const d=new Date(String(iso).slice(0,10)+"T12:00:00");if(isNaN(d))return String(iso);
+  const t=d.toLocaleDateString("es-MX",{weekday:"short",day:"numeric",month:"short"}).replace(/\./g,"").replace(",","");
+  return d.getFullYear()===new Date().getFullYear()?t:t+" "+d.getFullYear();};
 // Efectivo que DEBE haber en la caja: lo que entró menos lo que salió
 const efectivoEsperado=(v)=>num(v?.efectivo)-num(v?.salidas);
 const fmtFechaCorta=(iso)=>{
@@ -268,7 +273,7 @@ export default function App(){
   const[loading,setLoading]=useState(true);
   const[usuarioActual,setUsuarioActual]=useState(null);
   const[sesionOk,setSesionOk]=useState(null); // null = revisando · false = sin sesión · true = con sesión
-  const[equipoLogin,setEquipoLogin]=useState(EQUIPO.filter(n=>n!=="Nueva"));
+  const[equipoLogin,setEquipoLogin]=useState(EQUIPO_APP);
   const[pinMsg,setPinMsg]=useState("");
   const[pinBusy,setPinBusy]=useState(false);
   // Sesión: sin PIN válido no se ve nada (la base ya no deja leer sin sesión)
@@ -296,7 +301,7 @@ export default function App(){
         setPinUsuario(null);setPinInput("");
       }else{
         setPinError(true);
-        setPinMsg(j.error==="bloqueado"?"Demasiados intentos. Espera 15 minutos.":"❌ PIN incorrecto, intenta de nuevo");
+        setPinMsg(j.error==="bloqueado"?"Demasiados intentos. Espera 15 minutos.":"PIN incorrecto, intenta de nuevo");
         setTimeout(()=>setPinInput(""),600);
       }
     }catch(e){setPinError(true);setPinMsg("Sin conexión. Intenta de nuevo.");setTimeout(()=>setPinInput(""),600);}
@@ -374,7 +379,7 @@ export default function App(){
   const fetchV=async()=>{const{data}=await sb.from("ventas").select("*").order("fecha",{ascending:false});if(data)setVentas(data);};
   const fetchR=async()=>{const{data}=await sb.from("recolecciones").select("*").order("created_at",{ascending:false});if(data)setRecolecciones(data);};
   const fetchM=async()=>{const{data}=await sb.from("mermas").select("*").order("fecha",{ascending:false});if(data)setMermas(data);};
-  const fetchS=async()=>{const{data}=await sb.from("sucursales").select("*").order("orden",{ascending:true});if(data)setSucursales(data);};
+  const fetchS=async()=>{const{data}=await sb.from("sucursales").select("*").order("orden",{ascending:true});if(data)setSucursales(data.map(x=>({...x,color:ROSA,emoji:""})));};
   const fetchC=async()=>{
     const{data}=await sb.from("categorias").select("*").order("orden",{ascending:true});
     if(data&&data.length>0)setCats(data.map(catRowToObj));
@@ -385,6 +390,14 @@ export default function App(){
     if(view==="recoleccion"&&usuarioActual){
       setRForm(f=>f.quien===usuarioActual?f:{...f,quien:usuarioActual});
     }
+  },[view,usuarioActual]);
+
+  // Quien captura venta, compra de fresa o merma es quien entró al app (se puede cambiar)
+  useEffect(()=>{
+    if(!usuarioActual)return;
+    if(view==="ventas")setVForm(f=>f.quien?f:{...f,quien:usuarioActual});
+    if(view==="fresa")setFForm(f=>f.quien?f:{...f,quien:usuarioActual});
+    if(view==="merma")setMForm(f=>f.quien?f:{...f,quien:usuarioActual});
   },[view,usuarioActual]);
 
   // Aplicar sucursalActiva como default en los formularios cuando se abren
@@ -587,7 +600,7 @@ export default function App(){
     const{error:e}=await sb.from("gastos").update({borrado_at:new Date().toISOString(),borrado_por:usuarioActual}).eq("id",id);
     if(e){avisoFlotante("No se pudo borrar: "+e.message);return false;}
     await fetchG();
-    avisoFlotante("🗑 Gasto borrado"+(g?" · "+g.concepto+" "+fmtMXN(g.monto):""),"Deshacer",async()=>{
+    avisoFlotante("Gasto borrado"+(g?" · "+g.concepto+" "+fmtMXN(g.monto):""),"Deshacer",async()=>{
       await sb.from("gastos").update({borrado_at:null,borrado_por:null}).eq("id",id);
       await fetchG();avisoFlotante("↩︎ Recuperado");
     });
@@ -621,7 +634,7 @@ export default function App(){
         nota:(g?.nota||"")+"\n"+txt}).eq("id",id);
     }
     await fetchG();
-    avisoFlotante(`✅ Corte de ${corteForm.prov} liquidado`);
+    avisoFlotante(`Corte de ${corteForm.prov} liquidado`);
     setCorteForm(null);
   });
 
@@ -771,7 +784,7 @@ export default function App(){
   // Helpers visuales
   const sucActivaObj=sucursales.find(s=>s.id===sucursalActiva)||null;
   const sucName=(id)=>sucursales.find(s=>s.id===id)?.nombre||"—";
-  const sucEmoji=(id)=>sucursales.find(s=>s.id===id)?.emoji||"📍";
+  const sucEmoji=(id)=>sucursales.find(s=>s.id===id)?.emoji||"";
   const sucColor=(id)=>sucursales.find(s=>s.id===id)?.color||GRIS_MED;
   // Para CAPTURAR se muestran todas las sucursales activas (de las dos empresas):
   // cada registro se va solo a la empresa de su sucursal. El filtro por empresa
@@ -784,7 +797,7 @@ export default function App(){
     if(sucursalActiva!=null)return null; // viendo solo una, no hace falta etiquetar
     const s=sucursales.find(x=>x.id===sucId);
     if(!s)return null;
-    return{nombre:s.nombre,emoji:s.emoji||"📍",color:s.color||GRIS_MED,bg:(s.color||GRIS_MED)+"18"};
+    return{nombre:s.nombre,emoji:s.emoji||"",color:s.color||GRIS_MED,bg:(s.color||GRIS_MED)+"18"};
   };
 
   const currentMK=monthKey(todayISO());
@@ -857,7 +870,7 @@ export default function App(){
                   transition:"background 0.15s"}}/>
               ))}
             </div>
-            {pinError&&<div style={{fontSize:12,color:"#E53935",fontWeight:700,marginBottom:12}}>{(pinMsg||"PIN incorrecto, intenta de nuevo").replace("❌ ","")}</div>}
+            {pinError&&<div style={{fontSize:12,color:"#A6182E",fontWeight:700,marginBottom:12}}>{(pinMsg||"PIN incorrecto, intenta de nuevo").replace("❌ ","")}</div>}
             {pinBusy&&<div style={{fontSize:12,color:GRIS_TEXT,marginBottom:12}}>Revisando…</div>}
             {/* Teclado numérico */}
             <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:10,marginBottom:12}}>
@@ -879,7 +892,7 @@ export default function App(){
               ))}
             </div>
             <button onClick={()=>{setPinUsuario(null);setPinInput("");setPinError(false);}}
-              style={{width:"100%",padding:"12px 0",borderRadius:12,border:"1.5px solid #E0E0E0",
+              style={{width:"100%",padding:"12px 0",borderRadius:12,border:"1.5px solid #EAC6CE",
                 background:GRIS_LIGHT,color:GRIS_MED,fontSize:14,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>
               Cancelar
             </button>
@@ -986,6 +999,12 @@ export default function App(){
           )}
         </div>
 
+        <div style={{padding:"14px 18px 0"}}>
+          <label htmlFor="g-nota" style={{...etq,display:"block"}}>Nota: qué se compró y cuánto</label>
+          <textarea id="g-nota" style={{...S.input,height:72,resize:"none",fontSize:15}} placeholder="Ej: 8 kilos de piloncillo y 1 de canela"
+            value={form.nota} onChange={e=>setForm(f=>({...f,nota:e.target.value}))}/>
+        </div>
+
         <div style={{padding:"18px 18px 0"}}>
           <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline",marginBottom:8}}>
             <div style={{fontFamily:LILITA,fontSize:17,color:ROSA_DARK}}>{llenado?"Se llenó solo":"Detalles"}</div>
@@ -1078,15 +1097,10 @@ export default function App(){
                  </>}
             </div>
           )}
-          <div style={{display:"grid",gridTemplateColumns:form.foto?"1fr":"repeat(3,minmax(0,1fr))",gap:8}}>
+          <div style={{display:form.foto?"none":"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:8}}>
             {!form.foto&&<button onClick={()=>camaraRef.current.click()} disabled={uploadingFoto} style={{...btnOp(false),fontWeight:600,opacity:uploadingFoto?0.6:1}}>{uploadingFoto?"Subiendo…":"Foto del ticket"}</button>}
             {!form.foto&&<button onClick={()=>fileRef.current.click()} disabled={uploadingFoto} style={{...btnOp(false),fontWeight:600,opacity:uploadingFoto?0.6:1}}>Galería o PDF</button>}
-            <button onClick={()=>setAbre(abre==="nota"?null:"nota")} style={{...btnOp(false),fontWeight:600}}>{form.nota?"Ver nota":"Agregar nota"}</button>
           </div>
-          {(abre==="nota"||form.nota)&&(
-            <textarea aria-label="Nota" style={{...S.input,height:64,resize:"none",marginTop:8}} placeholder="Observación (opcional)"
-              value={form.nota} onChange={e=>setForm(f=>({...f,nota:e.target.value}))}/>
-          )}
           {error&&<div style={S.errorBanner}>{error}</div>}
           {editandoId&&<BorrarEnEditar onBorrar={async()=>{const ok=await deleteGasto(editandoId);if(ok!==false)cerrar();}}/>}
         </div>
@@ -1108,7 +1122,7 @@ export default function App(){
   // VISTA: COMPRA DE FRESA
   // ══════════════════════════════════════════════════════════════════════════
   if(view==="fresa")return(
-    <Screen title="🍓 Compra de Fresa"
+    <Screen title="Compra de Fresa"
       onBack={()=>{setFForm({...FRESA0,fecha:todayISO(),lineas:[nuevaLinea("6")]});setView("inicio");}}>
 
       <div style={{...S.infoBox,marginBottom:4}}>
@@ -1130,7 +1144,7 @@ export default function App(){
         const precioKg=num(l.precio)>0?num(l.precio)/(KG_CAJA[l.tipo]||1):0;
         return(
           <div key={i} style={{background:BLANCO,borderRadius:16,padding:14,marginTop:16,
-            boxShadow:"0 2px 10px rgba(0,0,0,0.06)",border:`1.5px solid ${l.cortesia?"#FFE082":"#F0F0F0"}`}}>
+            boxShadow:"0 2px 10px rgba(0,0,0,0.06)",border:`1.5px solid ${l.cortesia?"#EAC6CE":"#F3D9DF"}`}}>
 
             <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10}}>
               <div style={{fontSize:11,fontWeight:800,color:GRIS_TEXT,textTransform:"uppercase",letterSpacing:0.6}}>
@@ -1138,7 +1152,7 @@ export default function App(){
               </div>
               {fForm.lineas.length>1&&(
                 <button onClick={()=>setFForm(f=>({...f,lineas:f.lineas.filter((_,ix)=>ix!==i)}))}
-                  style={{background:"none",border:"none",cursor:"pointer",fontSize:13,color:"#E53935",fontWeight:700,fontFamily:"inherit"}}>
+                  style={{background:"none",border:"none",cursor:"pointer",fontSize:13,color:"#A6182E",fontWeight:700,fontFamily:"inherit"}}>
                   ✕ Quitar
                 </button>
               )}
@@ -1148,9 +1162,9 @@ export default function App(){
               {TIPOS_CAJA.map(t=>(
                 <button key={t} onClick={()=>setLinea(i,{tipo:t})}
                   style={{flex:1,padding:"12px 4px",borderRadius:13,cursor:"pointer",fontFamily:"inherit",
-                    border:`2px solid ${l.tipo===t?ROSA:"#E0E0E0"}`,
+                    border:`2px solid ${l.tipo===t?ROSA:"#EAC6CE"}`,
                     background:l.tipo===t?ROSA_BG:GRIS_LIGHT,textAlign:"center"}}>
-                  <div style={{fontSize:20}}>📦</div>
+                  
                   <div style={{fontSize:14,fontWeight:900,color:l.tipo===t?ROSA:GRIS_MED,marginTop:2}}>{t} kg</div>
                 </button>
               ))}
@@ -1160,7 +1174,7 @@ export default function App(){
             {!l.cortesia&&(
               <>
                 <div style={{position:"relative"}}>
-                  <span style={{position:"absolute",left:14,top:"50%",transform:"translateY(-50%)",fontSize:18,fontWeight:800,color:l.precio?ROSA:"#CCC"}}>$</span>
+                  <span style={{position:"absolute",left:14,top:"50%",transform:"translateY(-50%)",fontSize:18,fontWeight:800,color:l.precio?ROSA:"#C58E99"}}>$</span>
                   <input type="number" inputMode="decimal"
                     style={{...S.input,paddingLeft:30,fontSize:22,fontWeight:800,color:ROSA}}
                     placeholder="0" value={l.precio} onChange={e=>setLinea(i,{precio:e.target.value})}/>
@@ -1168,7 +1182,7 @@ export default function App(){
                 {ultimo&&!l.precio&&(
                   <div style={{...S.chipRow,marginTop:8}}>
                     <Chip active={false} color={ROSA} onClick={()=>setLinea(i,{precio:String(ultimo)})}>
-                      🔁 Último: {fmtMXN(ultimo)}
+                      Último: {fmtMXN(ultimo)}
                     </Chip>
                   </div>
                 )}
@@ -1182,21 +1196,21 @@ export default function App(){
             )}
             <button onClick={()=>setLinea(i,{cortesia:!l.cortesia,precio:l.cortesia?l.precio:""})}
               style={{marginTop:8,width:"100%",padding:"10px 0",borderRadius:12,cursor:"pointer",fontFamily:"inherit",
-                fontSize:12,fontWeight:700,border:`1.5px solid ${l.cortesia?AMBAR:"#E0E0E0"}`,
+                fontSize:12,fontWeight:700,border:`1.5px solid ${l.cortesia?AMBAR:"#EAC6CE"}`,
                 background:l.cortesia?AMBAR_BG:GRIS_LIGHT,color:l.cortesia?AMBAR:GRIS_MED}}>
-              {l.cortesia?"✅ Cortesía del proveedor (registra kilos, $0)":"🎁 Marcar como cortesía / reposición"}
+              {l.cortesia?"Cortesía del proveedor (registra kilos, $0)":"Marcar como cortesía / reposición"}
             </button>
 
             <FL>Cajas por sucursal</FL>
             {hayG2&&<div style={{fontSize:11,color:GRIS_MED,margin:"-2px 0 8px"}}>Condesa (Groventia Group) no entra aquí: su fresa sale cortada del CEDIS y se le cobra por caja desde la app de inventario.</div>}
             {sucActivas.length===0
-              ?<div style={{background:"#FFEBEE",borderRadius:12,padding:"10px 14px",fontSize:12,color:"#C62828",fontWeight:600}}>No hay sucursales activas</div>
+              ?<div style={{background:"#FDEEF1",borderRadius:12,padding:"10px 14px",fontSize:12,color:"#A6182E",fontWeight:600}}>No hay sucursales activas</div>
               :sucActivas.filter(s=>empresaDe(s)!=="G2").map(s=>{
                 const n=cajasSucLinea(l,s.id);
                 return(
                   <div key={s.id} style={{display:"flex",alignItems:"center",gap:10,background:n>0?(s.color||ROSA)+"10":GRIS_LIGHT,
                     borderRadius:13,padding:"8px 10px",marginBottom:8,border:`1.5px solid ${n>0?(s.color||ROSA)+"55":"transparent"}`}}>
-                    <span style={{fontSize:18}}>{s.emoji||"📍"}</span>
+                    <span style={{fontSize:18}}>{s.emoji||""}</span>
                     <div style={{flex:1,minWidth:0}}>
                       <div style={{fontSize:13,fontWeight:800,color:GRIS_DARK,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{s.nombre}</div>
                       {n>0&&<div style={{fontSize:11,color:GRIS_TEXT}}>
@@ -1204,9 +1218,9 @@ export default function App(){
                       </div>}
                     </div>
                     <button onClick={()=>setCajas(i,s.id,n-1)} disabled={n===0}
-                      style={{width:36,height:36,borderRadius:10,border:"1.5px solid #E0E0E0",background:BLANCO,
-                        fontSize:20,fontWeight:800,color:n===0?"#DDD":GRIS_MED,cursor:n===0?"default":"pointer",fontFamily:"inherit"}}>−</button>
-                    <div style={{minWidth:26,textAlign:"center",fontSize:19,fontWeight:900,color:n>0?(s.color||ROSA):"#CCC"}}>{n}</div>
+                      style={{width:36,height:36,borderRadius:10,border:"1.5px solid #EAC6CE",background:BLANCO,
+                        fontSize:20,fontWeight:800,color:n===0?"#EAC6CE":GRIS_MED,cursor:n===0?"default":"pointer",fontFamily:"inherit"}}>−</button>
+                    <div style={{minWidth:26,textAlign:"center",fontSize:19,fontWeight:900,color:n>0?(s.color||ROSA):"#C58E99"}}>{n}</div>
                     <button onClick={()=>setCajas(i,s.id,n+1)}
                       style={{width:36,height:36,borderRadius:10,border:"none",background:s.color||ROSA,
                         fontSize:20,fontWeight:800,color:BLANCO,cursor:"pointer",fontFamily:"inherit"}}>+</button>
@@ -1242,7 +1256,7 @@ export default function App(){
             {sucActivas.filter(s=>cajasFresaSuc(s.id)>0).map(s=>(
               <div key={s.id} style={{display:"flex",justifyContent:"space-between",fontSize:12,
                 background:"rgba(0,0,0,0.15)",borderRadius:9,padding:"7px 10px"}}>
-                <span style={{fontWeight:700}}>{s.emoji||"📍"} {s.nombre}</span>
+                <span style={{fontWeight:700}}>{s.emoji||""} {s.nombre}</span>
                 <span style={{fontWeight:800}}>{cajasFresaSuc(s.id)} cj · {kgFresaSuc(s.id)} kg · {fmtMXN(totalFresaSuc(s.id))}</span>
               </div>
             ))}
@@ -1259,10 +1273,9 @@ export default function App(){
         ].map(t=>(
           <button key={t.id} onClick={()=>setFForm(f=>({...f,tipo_pago:t.id}))}
             style={{flex:1,padding:"10px 4px",borderRadius:12,cursor:"pointer",fontFamily:"inherit",
-              border:`2px solid ${fForm.tipo_pago===t.id?t.color:"#E0E0E0"}`,
-              background:fForm.tipo_pago===t.id?t.color+"18":GRIS_LIGHT,textAlign:"center"}}>
-            <div style={{fontSize:18}}>{t.emoji}</div>
-            <div style={{fontSize:11,fontWeight:800,color:fForm.tipo_pago===t.id?t.color:GRIS_MED}}>{t.label}</div>
+              border:`2px solid ${fForm.tipo_pago===t.id?ROSA:"#EAC6CE"}`,
+              background:fForm.tipo_pago===t.id?"#FDEEF1":GRIS_LIGHT,textAlign:"center"}}>
+            <div style={{fontSize:11,fontWeight:800,color:fForm.tipo_pago===t.id?ROSA_DARK:GRIS_MED}}>{t.label}</div>
           </button>
         ))}
       </div>
@@ -1273,10 +1286,10 @@ export default function App(){
         return(
           <div style={{background:AZUL_BG,border:`1.5px solid ${AZUL}55`,borderRadius:14,padding:"12px 14px",marginTop:14}}>
             <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
-              <div style={{fontSize:13,fontWeight:900,color:AZUL}}>📆 Pago semanal al proveedor</div>
+              <div style={{fontSize:13,fontWeight:900,color:AZUL}}>Pago semanal al proveedor</div>
               {PUEDE_VER_NUMEROS.includes(usuarioActual)&&(
                 <button onClick={()=>setView("admin-tarjetas")}
-                  style={{background:"none",border:"none",cursor:"pointer",fontSize:11,fontWeight:800,color:AZUL,fontFamily:"inherit"}}>⚙️ Cambiar día</button>
+                  style={{background:"none",border:"none",cursor:"pointer",fontSize:11,fontWeight:800,color:AZUL,fontFamily:"inherit"}}>Cambiar día</button>
               )}
             </div>
             <div style={{display:"flex",gap:8}}>
@@ -1298,7 +1311,7 @@ export default function App(){
       <div style={S.chipRow}>{FORMA_OPTS.map(o=>(
         <Chip key={o} active={fForm.forma===o} color={tarjetaDe(o)?AZUL:ROSA}
           onClick={()=>setFForm(f=>({...f,forma:o}))}>
-          {tarjetaDe(o)?`💳 ${o.replace("Tarjeta ","")}`:o}
+          {o}
         </Chip>
       ))}</div>
 
@@ -1320,8 +1333,8 @@ export default function App(){
 
       <FL>¿Quién pagó?</FL>
       {usuarioActual==="Apolo"
-        ?<div style={{background:"#FFF8E1",borderRadius:12,padding:"10px 14px",border:"1.5px solid #FFE082",fontSize:13,fontWeight:700,color:"#E65100"}}>🧑 Apolo (registrado automáticamente)</div>
-        :<div style={S.chipRow}>{EQUIPO.map(o=><Chip key={o} active={fForm.quien===o} color={GRIS_MED} onClick={()=>setFForm(f=>({...f,quien:o}))}>{o}</Chip>)}</div>
+        ?<div style={{background:"#FDEEF1",borderRadius:12,padding:"10px 14px",border:"1.5px solid #EAC6CE",fontSize:13,fontWeight:700,color:"#A6182E"}}>Apolo (registrado automáticamente)</div>
+        :<div style={S.chipRow}>{EQUIPO_APP.map(o=><Chip key={o} active={fForm.quien===o} color={GRIS_MED} onClick={()=>setFForm(f=>({...f,quien:o}))}>{o}</Chip>)}</div>
       }
 
       <FL>Nota (opcional)</FL>
@@ -1331,7 +1344,7 @@ export default function App(){
       {error&&<div style={S.errorBanner}>{error}</div>}
       <button onClick={saveFresa} disabled={cajasFresa===0}
         style={{...S.btnPri,opacity:cajasFresa===0?0.4:1,background:fSaved?VERDE:ROSA}}>
-        {fSaved?"✅ ¡Guardado!":cajasFresa===0?"Agrega cajas para guardar"
+        {fSaved?"¡Guardado!":cajasFresa===0?"Agrega cajas para guardar"
           :`Guardar — ${fmtMXN(totalFresa)} en ${sucActivas.filter(s=>cajasFresaSuc(s.id)>0).length} tienda${sucActivas.filter(s=>cajasFresaSuc(s.id)>0).length!==1?"s":""}`}
       </button>
     </Screen>
@@ -1351,8 +1364,8 @@ export default function App(){
     const listo=mForm.sucursal_id&&insNombre&&num(mForm.cantidad)>0;
     return(
     <Screen title="Merma del día" onBack={()=>{setMForm(MFORM0);setView("inicio");}}>
-      <div style={{...S.infoBox,marginBottom:16}}>🗑️ Registra lo que se tiró. No es un gasto nuevo (ya se pagó en la compra): sirve para ver cuánto se pierde por tienda.</div>
-      <FL>📍 Sucursal *</FL>
+      <div style={{...S.infoBox,marginBottom:16}}>Registra lo que se tiró. No es un gasto nuevo (ya se pagó en la compra): sirve para ver cuánto se pierde por tienda.</div>
+      <FL>Sucursal *</FL>
       <SucursalChips sucursales={sucActivas} value={mForm.sucursal_id}
         onChange={(id)=>setMForm(f=>({...f,sucursal_id:id}))}/>
       <FL>Fecha</FL>
@@ -1364,7 +1377,7 @@ export default function App(){
 
       <FL>¿Qué se tiró? *</FL>
       <div style={S.chipRow}>{INSUMOS_MERMA.map(o=><Chip key={o} active={mForm.insumo===o} color={ROSA}
-        onClick={()=>setMForm(f=>({...f,insumo:o,unidad:unidadesMerma(o)[0],costo_unit:""}))}>{o==="Fresa"?"🍓 Fresa":o}</Chip>)}</div>
+        onClick={()=>setMForm(f=>({...f,insumo:o,unidad:unidadesMerma(o)[0],costo_unit:""}))}>{o==="Fresa"?"Fresa":o}</Chip>)}</div>
       {mForm.insumo==="Otro"&&(
         <input style={{...S.input,marginTop:8}} placeholder="¿Qué insumo?" value={mForm.insumo_otro}
           onChange={e=>setMForm(f=>({...f,insumo_otro:e.target.value}))}/>
@@ -1408,13 +1421,13 @@ export default function App(){
       )}
 
       <FL>¿Quién registra?</FL>
-      <div style={S.chipRow}>{EQUIPO.map(o=><Chip key={o} active={mForm.quien===o} color={ROSA} onClick={()=>setMForm(f=>({...f,quien:o}))}>{o}</Chip>)}</div>
+      <div style={S.chipRow}>{EQUIPO_APP.map(o=><Chip key={o} active={mForm.quien===o} color={ROSA} onClick={()=>setMForm(f=>({...f,quien:o}))}>{o}</Chip>)}</div>
       <FL>Nota</FL>
       <textarea style={{...S.input,height:56,resize:"none"}} value={mForm.nota} onChange={e=>setMForm(f=>({...f,nota:e.target.value}))}/>
       {error&&<div style={S.errorBanner}>{error}</div>}
       <button onClick={saveMerma} disabled={!listo}
         style={{...S.btnPri,opacity:listo?1:0.4,background:mSaved?VERDE:ROSA}}>
-        {mSaved?"✅ ¡Guardada!":!mForm.sucursal_id?"Selecciona una sucursal":"Guardar merma"}
+        {mSaved?"¡Guardada!":!mForm.sucursal_id?"Selecciona una sucursal":"Guardar merma"}
       </button>
 
       {mForm.sucursal_id&&delDia.length>0&&(
@@ -1422,19 +1435,19 @@ export default function App(){
           <ST>Merma de {sucName(mForm.sucursal_id)} · {mForm.fecha}</ST>
           <div style={{background:BLANCO,borderRadius:14,padding:"6px 14px",boxShadow:"0 2px 8px rgba(0,0,0,0.05)"}}>
             {delDia.map((m,i)=>(
-              <div key={m.id} style={{display:"flex",alignItems:"center",gap:10,padding:"10px 0",borderBottom:i<delDia.length-1?"1px solid #F0F0F0":"none"}}>
+              <div key={m.id} style={{display:"flex",alignItems:"center",gap:10,padding:"10px 0",borderBottom:i<delDia.length-1?"1px solid #F3D9DF":"none"}}>
                 <div style={{flex:1,minWidth:0}}>
                   <div style={{fontSize:14,fontWeight:800,color:GRIS_DARK}}>{m.insumo} · {+num(m.cantidad).toFixed(2)} {m.unidad}</div>
                   <div style={{fontSize:11,color:GRIS_TEXT}}>{[m.motivo,m.quien].filter(Boolean).join(" · ")||"—"}</div>
                 </div>
                 {verNum&&<div style={{fontSize:14,fontWeight:900,color:ROSA}}>{m.monto!=null?fmtMXN(num(m.monto)):"—"}</div>}
                 {(verNum||m.quien===usuarioActual)&&(
-                  <button onClick={()=>deleteMerma(m.id)} style={{background:"none",border:"none",color:"#CCC",fontSize:16,cursor:"pointer",padding:4}}>✕</button>
+                  <button onClick={()=>deleteMerma(m.id)} style={{background:"none",border:"none",color:"#C58E99",fontSize:16,cursor:"pointer",padding:4}}>✕</button>
                 )}
               </div>
             ))}
             {verNum&&(
-              <div style={{display:"flex",justifyContent:"space-between",padding:"10px 0 6px",borderTop:"1px solid #F0F0F0",fontSize:13,fontWeight:900}}>
+              <div style={{display:"flex",justifyContent:"space-between",padding:"10px 0 6px",borderTop:"1px solid #F3D9DF",fontSize:13,fontWeight:900}}>
                 <span style={{color:GRIS_MED}}>Total del día</span>
                 <span style={{color:ROSA_DARK}}>{fmtMXN(+delDia.reduce((a,m)=>a+num(m.monto),0).toFixed(2))}</span>
               </div>
@@ -1451,8 +1464,8 @@ export default function App(){
   // ══════════════════════════════════════════════════════════════════════════
   if(view==="ventas")return(
     <Screen title="Venta de Efectivo" onBack={()=>{setVForm(VFORM0);setView("inicio");}}>
-      <div style={{...S.infoBox,marginBottom:16}}>💵 Registra lo que entró y lo que salió de la caja. El esperado es lo que se debe recolectar.</div>
-      <FL>📍 Sucursal *</FL>
+      <div style={{...S.infoBox,marginBottom:16}}>Registra lo que entró y lo que salió de la caja. El esperado es lo que se debe recolectar.</div>
+      <FL>Sucursal *</FL>
       <SucursalChips sucursales={sucActivas} value={vForm.sucursal_id}
         onChange={(id)=>setVForm(f=>({...f,sucursal_id:id}))}/>
       <FL>Fecha</FL>
@@ -1462,9 +1475,9 @@ export default function App(){
       </div>
       <input type="date" style={S.input} value={vForm.fecha} onChange={e=>setVForm(f=>({...f,fecha:e.target.value}))}/>
       {vForm.sucursal_id&&ventasRaw.find(v=>v.fecha===vForm.fecha&&v.sucursal_id===vForm.sucursal_id)&&(
-        <div style={{...S.alertaBanner,background:AZUL_BG,color:AZUL,border:`1px solid ${AZUL}`,marginBottom:4}}>⚠️ Ya existe venta de {sucName(vForm.sucursal_id)} el {vForm.fecha} — se sobreescribirá</div>
+        <div style={{...S.alertaBanner,background:AZUL_BG,color:AZUL,border:`1px solid ${AZUL}`,marginBottom:4}}>Ya existe venta de {sucName(vForm.sucursal_id)} el {vForm.fecha} — se sobreescribirá</div>
       )}
-      <FL>💵 Efectivo que entró ($) *</FL>
+      <FL>Efectivo que entró ($) *</FL>
       <div style={{position:"relative"}}>
         <span style={{position:"absolute",left:14,top:"50%",transform:"translateY(-50%)",fontSize:20,fontWeight:800,color:VERDE}}>$</span>
         <input type="number" inputMode="decimal"
@@ -1472,11 +1485,11 @@ export default function App(){
           placeholder="0" value={vForm.efectivo} onChange={e=>setVForm(f=>({...f,efectivo:e.target.value}))}/>
       </div>
 
-      <FL>💸 Efectivo que salió de la caja ($)</FL>
+      <FL>Efectivo que salió de la caja ($)</FL>
       <div style={{position:"relative"}}>
-        <span style={{position:"absolute",left:14,top:"50%",transform:"translateY(-50%)",fontSize:20,fontWeight:800,color:vForm.salidas?"#E53935":"#CCC"}}>$</span>
+        <span style={{position:"absolute",left:14,top:"50%",transform:"translateY(-50%)",fontSize:20,fontWeight:800,color:vForm.salidas?"#A6182E":"#C58E99"}}>$</span>
         <input type="number" inputMode="decimal"
-          style={{...S.input,paddingLeft:32,fontSize:24,fontWeight:800,color:"#E53935"}}
+          style={{...S.input,paddingLeft:32,fontSize:24,fontWeight:800,color:"#A6182E"}}
           placeholder="0" value={vForm.salidas} onChange={e=>setVForm(f=>({...f,salidas:e.target.value}))}/>
       </div>
       {num(vForm.salidas)>0&&(
@@ -1485,7 +1498,7 @@ export default function App(){
       )}
 
       {/* Efectivo esperado en caja */}
-      <div style={{background:`linear-gradient(135deg,${VERDE},#1B5E20)`,borderRadius:16,padding:"18px 20px",color:BLANCO,marginTop:18,boxShadow:"0 6px 20px rgba(46,125,50,0.25)"}}>
+      <div style={{background:`linear-gradient(135deg,${VERDE},#672626)`,borderRadius:16,padding:"18px 20px",color:BLANCO,marginTop:18,boxShadow:"0 6px 20px rgba(46,125,50,0.25)"}}>
         <div style={{fontSize:11,color:"rgba(255,255,255,0.75)",fontWeight:700,letterSpacing:0.5}}>EFECTIVO ESPERADO EN CAJA</div>
         <div style={{fontSize:36,fontWeight:900,letterSpacing:-1.5,lineHeight:1.15}}>
           {fmtMXN(num(vForm.efectivo)-num(vForm.salidas))}
@@ -1501,13 +1514,13 @@ export default function App(){
       )}
 
       <FL>¿Quién registra?</FL>
-      <div style={S.chipRow}>{EQUIPO.map(o=><Chip key={o} active={vForm.quien===o} color={VERDE} onClick={()=>setVForm(f=>({...f,quien:o}))}>{o}</Chip>)}</div>
+      <div style={S.chipRow}>{EQUIPO_APP.map(o=><Chip key={o} active={vForm.quien===o} color={VERDE} onClick={()=>setVForm(f=>({...f,quien:o}))}>{o}</Chip>)}</div>
       <FL>Nota</FL>
       <textarea style={{...S.input,height:56,resize:"none"}} value={vForm.nota} onChange={e=>setVForm(f=>({...f,nota:e.target.value}))}/>
       {error&&<div style={S.errorBanner}>{error}</div>}
       <button onClick={saveVenta} disabled={!vForm.efectivo||!vForm.sucursal_id}
         style={{...S.btnPri,opacity:(!vForm.efectivo||!vForm.sucursal_id)?0.4:1,background:vSaved?VERDE:ROSA}}>
-        {vSaved?"✅ ¡Guardado!":!vForm.sucursal_id?"Selecciona una sucursal":"Guardar Venta"}
+        {vSaved?"¡Guardado!":!vForm.sucursal_id?"Selecciona una sucursal":"Guardar Venta"}
       </button>
     </Screen>
   );
@@ -1522,7 +1535,7 @@ export default function App(){
       sucursalActiva={sucursalActiva} setView={setView} setSelRec={setSelRec}
       setSelVentaDia={setSelVentaDia} fetchV={fetchV}
       usuarioActual={usuarioActual} saveRecoleccion={saveRecoleccion} rSaved={rSaved}
-      error={error} sucName={sucName} sucEmoji={sucEmoji} sucColor={sucColor}/>
+      error={error} sucName={sucName} sucEmoji={sucEmoji} sucColor={sucColor} onAprobadas={fetchR}/>
   );
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -1533,23 +1546,23 @@ export default function App(){
     const dias=r.fechas_cubiertas||[];
     return(
       <Screen title="Detalle Recolección" onBack={()=>{setView("recoleccion");setSelRec(null);setEditRecForm(null);}}>
-        <div style={{background:r.faltante>0?`linear-gradient(135deg,#C62828,#B71C1C)`:`linear-gradient(135deg,${VERDE},#1B5E20)`,borderRadius:18,padding:"22px 20px",color:BLANCO,marginBottom:12,boxShadow:"0 8px 24px rgba(46,125,50,0.25)"}}>
-          <div style={{fontSize:11,color:"rgba(255,255,255,0.7)",marginBottom:4}}>💰 {r.fecha_recoleccion}</div>
+        <div style={{background:r.faltante>0?`linear-gradient(135deg,#A6182E,#A6182E)`:`linear-gradient(135deg,${VERDE},#672626)`,borderRadius:18,padding:"22px 20px",color:BLANCO,marginBottom:12,boxShadow:"0 8px 24px rgba(46,125,50,0.25)"}}>
+          <div style={{fontSize:11,color:"rgba(255,255,255,0.7)",marginBottom:4}}>{r.fecha_recoleccion}</div>
           <div style={{fontSize:13,color:"rgba(255,255,255,0.6)",marginBottom:2}}>Declarado</div>
           <div style={{fontSize:36,fontWeight:900,letterSpacing:-1.5}}>{fmtMXN(r.monto_total)}</div>
           {r.monto_fisico!=null&&(
             <div style={{marginTop:8,display:"flex",gap:20}}>
               <div><div style={{fontSize:10,color:"rgba(255,255,255,0.6)"}}>Físico entregado</div><div style={{fontSize:18,fontWeight:900}}>{fmtMXN(r.monto_fisico)}</div></div>
-              {r.faltante>0&&<div><div style={{fontSize:10,color:"rgba(255,255,255,0.6)"}}>Faltante</div><div style={{fontSize:18,fontWeight:900,color:"#FFB3B3"}}>{fmtMXN(r.faltante)}</div></div>}
+              {r.faltante>0&&<div><div style={{fontSize:10,color:"rgba(255,255,255,0.6)"}}>Faltante</div><div style={{fontSize:18,fontWeight:900,color:"#EAC6CE"}}>{fmtMXN(r.faltante)}</div></div>}
             </div>
           )}
           <div style={{fontSize:13,color:"rgba(255,255,255,0.7)",marginTop:8}}>Recolectó: <strong>{r.quien||"—"}</strong> · {dias.length} días</div>
-          {r.faltante>0&&r.quien_faltante&&<div style={{fontSize:12,color:"#FFB3B3",marginTop:4}}>⚠️ Faltante a cargo de: <strong>{r.quien_faltante}</strong></div>}
+          {r.faltante>0&&r.quien_faltante&&<div style={{fontSize:12,color:"#EAC6CE",marginTop:4}}>Faltante a cargo de: <strong>{r.quien_faltante}</strong></div>}
         </div>
         {r.faltante>0&&(
-          <div style={{background:"#FFEBEE",borderRadius:12,padding:"12px 16px",marginBottom:16,border:"1.5px solid #EF9A9A"}}>
-            <div style={{fontSize:13,fontWeight:800,color:"#E53935",marginBottom:4}}>🔴 Deuda pendiente: {fmtMXN(r.faltante)}</div>
-            <div style={{fontSize:12,color:"#C62828"}}>
+          <div style={{background:"#FDEEF1",borderRadius:12,padding:"12px 16px",marginBottom:16,border:"1.5px solid #EAC6CE"}}>
+            <div style={{fontSize:13,fontWeight:800,color:"#A6182E",marginBottom:4}}>Deuda pendiente: {fmtMXN(r.faltante)}</div>
+            <div style={{fontSize:12,color:"#A6182E"}}>
               {r.quien_faltante?`${r.quien_faltante} debe entregar este monto en el siguiente corte.`:"Asigna a quién corresponde el faltante editando esta recolección."}
             </div>
           </div>
@@ -1558,25 +1571,25 @@ export default function App(){
         {/* BANNER DE APROBACIÓN */}
         {r.quien==="Apolo"&&(
           !r.aprobada
-            ?<div style={{background:"#FFF8E1",borderRadius:14,padding:"14px 16px",marginBottom:12,border:"2px solid #FFD700"}}>
-               <div style={{fontSize:13,fontWeight:800,color:"#E65100",marginBottom:4}}>⏳ Pendiente de aprobación</div>
-               <div style={{fontSize:12,color:"#795548",marginBottom:PUEDE_VER_NUMEROS.includes(usuarioActual)?10:0}}>
+            ?<div style={{background:"#FDEEF1",borderRadius:14,padding:"14px 16px",marginBottom:12,border:"2px solid #EAC6CE"}}>
+               <div style={{fontSize:13,fontWeight:800,color:"#A6182E",marginBottom:4}}>Pendiente de aprobación</div>
+               <div style={{fontSize:12,color:"#6E4A51",marginBottom:PUEDE_VER_NUMEROS.includes(usuarioActual)?10:0}}>
                  Esta recolección de <strong>Apolo</strong> requiere que <strong>José Luis o Andrés</strong> la aprueben.
                </div>
                {PUEDE_VER_NUMEROS.includes(usuarioActual)&&(
                  <button onClick={async()=>{
-                   await sb.from("recolecciones").update({aprobada:true,aprobada_por:usuarioActual,nota:(r.nota||"")+(r.nota?"\n":"")+"✅ Aprobada por "+usuarioActual+" el "+todayISO()}).eq("id",r.id);
+                   await sb.from("recolecciones").update({aprobada:true,aprobada_por:usuarioActual,nota:(r.nota||"")+(r.nota?"\n":"")+"Aprobada por "+usuarioActual+" el "+todayISO()}).eq("id",r.id);
                    await fetchR();
                    const{data}=await sb.from("recolecciones").select("*").order("created_at",{ascending:false});
                    if(data){setRecolecciones(data);const upd=data.find(x=>x.id===r.id);if(upd)setSelRec(upd);}
                  }}
-                   style={{width:"100%",padding:"12px 0",background:"#2E7D32",color:"#FFF",border:"none",borderRadius:12,fontSize:14,fontWeight:800,cursor:"pointer",fontFamily:"inherit"}}>
-                   ✅ Aprobar esta recolección
+                   style={{width:"100%",padding:"12px 0",background:"#672626",color:"#FFF",border:"none",borderRadius:12,fontSize:14,fontWeight:800,cursor:"pointer",fontFamily:"inherit"}}>
+                   Aprobar esta recolección
                  </button>
                )}
              </div>
-            :<div style={{background:"#E8F5E9",borderRadius:14,padding:"12px 16px",marginBottom:12,border:"1.5px solid #A5D6A7"}}>
-               <div style={{fontSize:13,fontWeight:800,color:"#2E7D32"}}>✅ Aprobada por {r.aprobada_por||"sistema"}</div>
+            :<div style={{background:"#FDEEF1",borderRadius:14,padding:"12px 16px",marginBottom:12,border:"1.5px solid #EAC6CE"}}>
+               <div style={{fontSize:13,fontWeight:800,color:"#672626"}}>Aprobada por {r.aprobada_por||"sistema"}</div>
              </div>
         )}
 
@@ -1585,10 +1598,10 @@ export default function App(){
             <button onClick={()=>setEditRecForm({quien:r.quien,nota:r.nota||"",fecha_recoleccion:r.fecha_recoleccion,quien_faltante:r.quien_faltante||""})}
               style={{flex:1,...S.actionBtn,color:AZUL,borderColor:AZUL,background:AZUL_BG}}>✏️ Editar</button>
             <button onClick={()=>{if(window.confirm("¿Cancelar esta recolección?"))deleteRecoleccion(r.id);}}
-              style={{flex:1,...S.actionBtn,color:"#E53935",borderColor:"#EF9A9A",background:"#FFEBEE"}}>🗑 Cancelar</button>
+              style={{flex:1,...S.actionBtn,color:"#A6182E",borderColor:"#EAC6CE",background:"#FDEEF1"}}>Cancelar</button>
           </div>
         ):(
-          <div style={{background:AZUL_BG,borderRadius:14,padding:16,marginBottom:16,border:"1.5px solid #90CAF9"}}>
+          <div style={{background:AZUL_BG,borderRadius:14,padding:16,marginBottom:16,border:"1.5px solid #EAC6CE"}}>
             <div style={{fontWeight:800,fontSize:13,color:AZUL,marginBottom:12}}>✏️ Editar</div>
             <FL>Fecha</FL>
             <input type="date" style={S.input} value={editRecForm.fecha_recoleccion} onChange={e=>setEditRecForm(f=>({...f,fecha_recoleccion:e.target.value}))}/>
@@ -1603,8 +1616,8 @@ export default function App(){
                   {EQUIPO.map(p=>(
                     <button key={p} onClick={()=>setEditRecForm(f=>({...f,quien_faltante:p}))}
                       style={{padding:"7px 13px",borderRadius:16,border:"none",
-                        background:editRecForm.quien_faltante===p?"#E53935":"#FFCDD2",
-                        color:editRecForm.quien_faltante===p?BLANCO:"#C62828",
+                        background:editRecForm.quien_faltante===p?"#A6182E":"#EAC6CE",
+                        color:editRecForm.quien_faltante===p?BLANCO:"#A6182E",
                         fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>
                       {p}
                     </button>
@@ -1632,7 +1645,7 @@ export default function App(){
               <div style={{display:"flex",alignItems:"center",gap:8}}>
                 <div style={{fontWeight:900,color:VERDE,fontSize:16}}>{fmtMXN(efectivoEsperado(v))}</div>
                 <span style={{fontSize:11,background:VERDE_BG,color:VERDE,borderRadius:6,padding:"2px 7px",fontWeight:700}}>✓</span>
-                <span style={{color:"#CCC",fontSize:18}}>›</span>
+                <span style={{color:"#C58E99",fontSize:18}}>›</span>
               </div>
             </button>
           );
@@ -1643,7 +1656,7 @@ export default function App(){
         <textarea style={{...S.input,height:72,resize:"none"}} placeholder="Agregar comentario…" value={comentario} onChange={e=>setComentario(e.target.value)}/>
         <button onClick={()=>agregarComentario(r.id,r.nota)} disabled={!comentario.trim()}
           style={{...S.btnPri,opacity:!comentario.trim()?0.4:1,background:AZUL,boxShadow:"0 6px 20px rgba(21,101,192,0.25)"}}>
-          💬 Agregar comentario
+          Agregar comentario
         </button>
       </Screen>
     );
@@ -1660,8 +1673,8 @@ export default function App(){
     const backView=selRec?"detalle-recoleccion":"recoleccion";
     return(
       <Screen title={`Día · ${selVentaDia}`} onBack={()=>setView(backView)}>
-        <div style={{background:`linear-gradient(135deg,${v?VERDE:"#546E7A"},${v?"#1B5E20":"#37474F"})`,borderRadius:18,padding:"22px 20px",color:BLANCO,marginBottom:16,boxShadow:"0 8px 24px rgba(0,0,0,0.15)"}}>
-          <div style={{fontSize:11,color:"rgba(255,255,255,0.7)",marginBottom:4}}>{v?"💵 Efectivo esperado en caja":"📭 Sin registro"}</div>
+        <div style={{background:`linear-gradient(135deg,${v?VERDE:"#6E4A51"},${v?"#672626":"#37474F"})`,borderRadius:18,padding:"22px 20px",color:BLANCO,marginBottom:16,boxShadow:"0 8px 24px rgba(0,0,0,0.15)"}}>
+          <div style={{fontSize:11,color:"rgba(255,255,255,0.7)",marginBottom:4}}>{v?"Efectivo esperado en caja":"Sin registro"}</div>
           <div style={{fontSize:40,fontWeight:900,letterSpacing:-1.5}}>{v?fmtMXN(efectivoEsperado(v)):"$0"}</div>
           {v&&num(v.salidas)>0&&(
             <div style={{fontSize:12,color:"rgba(255,255,255,0.85)",marginTop:6}}>
@@ -1672,9 +1685,9 @@ export default function App(){
         </div>
 
         <div style={{borderRadius:12,padding:"12px 16px",marginBottom:16,
-          background:recol?VERDE_BG:AMBAR_BG,border:`1.5px solid ${recol?"#A5D6A7":AMBAR}`}}>
+          background:recol?VERDE_BG:AMBAR_BG,border:`1.5px solid ${recol?"#EAC6CE":AMBAR}`}}>
           <div style={{fontWeight:800,fontSize:13,color:recol?VERDE:AMBAR}}>
-            {recol?"✅ Efectivo recolectado":"⏳ Pendiente de recolectar"}
+            {recol?"Efectivo recolectado":"Pendiente de recolectar"}
           </div>
           {recol&&<div style={{fontSize:11,color:GRIS_TEXT,marginTop:4}}>Recolectó {recol.quien} el {recol.fecha_recoleccion}</div>}
         </div>
@@ -1712,9 +1725,9 @@ export default function App(){
       <Screen title="Créditos" onBack={()=>setView("inicio")}
         action={<button onClick={()=>setView("admin-tarjetas")}
           style={{background:AZUL_BG,border:`1.5px solid ${AZUL}`,borderRadius:10,padding:"7px 11px",
-            fontSize:12,fontWeight:800,color:AZUL,cursor:"pointer",fontFamily:"inherit"}}>💳 Tarjetas</button>}>
-        <div style={{background:`linear-gradient(135deg,${AMBAR},#E65100)`,borderRadius:18,padding:"22px 20px",color:BLANCO,marginBottom:16,boxShadow:"0 8px 24px rgba(245,127,23,0.3)"}}>
-          <div style={{fontSize:11,color:"rgba(255,255,255,0.7)",marginBottom:4}}>⏳ Total pendiente de pago</div>
+            fontSize:12,fontWeight:800,color:AZUL,cursor:"pointer",fontFamily:"inherit"}}>Tarjetas</button>}>
+        <div style={{background:`linear-gradient(135deg,${AMBAR},#A6182E)`,borderRadius:18,padding:"22px 20px",color:BLANCO,marginBottom:16,boxShadow:"0 8px 24px rgba(245,127,23,0.3)"}}>
+          <div style={{fontSize:11,color:"rgba(255,255,255,0.7)",marginBottom:4}}>Total pendiente de pago</div>
           <div style={{fontSize:40,fontWeight:900,letterSpacing:-1.5}}>{fmtMXN(totalPendiente)}</div>
           <div style={{fontSize:13,color:"rgba(255,255,255,0.7)",marginTop:6}}>{pendientes.length} compra{pendientes.length!==1?"s":""} · {vencidos.length} vencida{vencidos.length!==1?"s":""}</div>
         </div>
@@ -1727,12 +1740,12 @@ export default function App(){
           delaTarjeta.forEach(g=>{const k=g.fecha_vencimiento||"—";porVence[k]=(porVence[k]||0)+num(g.monto);});
           return(
             <div key={t.key} style={{background:BLANCO,borderRadius:14,padding:"12px 14px",marginBottom:10,
-              boxShadow:"0 2px 8px rgba(0,0,0,0.05)",borderLeft:`4px solid ${t.color||AZUL}`}}>
-              <div style={{fontSize:13,fontWeight:900,color:GRIS_DARK}}>💳 {t.label} · corte día {t.dia_corte}</div>
+              boxShadow:"0 2px 8px rgba(0,0,0,0.05)",borderLeft:`4px solid ${ROSA_DARK}`}}>
+              <div style={{fontSize:13,fontWeight:900,color:GRIS_DARK}}>{t.label} · corte día {t.dia_corte}</div>
               {Object.entries(porVence).sort().map(([f,m])=>(
                 <div key={f} style={{display:"flex",justifyContent:"space-between",marginTop:6,fontSize:12}}>
                   <span style={{color:GRIS_MED}}>Pagar antes del <strong>{fmtFechaCorta(f)}</strong></span>
-                  <span style={{fontWeight:900,color:t.color||AZUL}}>{fmtMXN(m)}</span>
+                  <span style={{fontWeight:900,color:ROSA_DARK}}>{fmtMXN(m)}</span>
                 </div>
               ))}
             </div>
@@ -1756,9 +1769,9 @@ export default function App(){
           return(
             <div style={{background:BLANCO,borderRadius:14,padding:"12px 14px",marginBottom:12,
               boxShadow:"0 2px 8px rgba(0,0,0,0.05)",borderLeft:`4px solid ${ROSA}`}}>
-              <div style={{fontSize:13,fontWeight:900,color:GRIS_DARK,marginBottom:4}}>🍓 Corte de fresa por proveedor</div>
+              <div style={{fontSize:13,fontWeight:900,color:GRIS_DARK,marginBottom:4}}>Corte de fresa por proveedor</div>
               {Object.entries(porProv).sort((a,b)=>b[1].monto-a[1].monto).map(([prov,p])=>(
-                <div key={prov} style={{borderTop:"1px solid #F0F0F0",paddingTop:8,marginTop:8}}>
+                <div key={prov} style={{borderTop:"1px solid #F3D9DF",paddingTop:8,marginTop:8}}>
                   <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline"}}>
                     <span style={{fontSize:14,fontWeight:800,color:GRIS_DARK}}>{prov}</span>
                     <span style={{fontSize:16,fontWeight:900,color:ROSA}}>{fmtMXN(+p.monto.toFixed(2))}</span>
@@ -1770,20 +1783,20 @@ export default function App(){
                     {p.vence?` · se paga ${fmtFechaCorta(p.vence)}`:""}
                   </div>
                   {corteForm?.prov===prov?(
-                    <div style={{background:VERDE_BG,borderRadius:12,padding:12,marginTop:8,border:"1.5px solid #A5D6A7"}}>
+                    <div style={{background:VERDE_BG,borderRadius:12,padding:12,marginTop:8,border:"1.5px solid #EAC6CE"}}>
                       <FL>Fecha de pago</FL>
                       <input type="date" style={S.input} value={corteForm.fecha} onChange={e=>setCorteForm(f=>({...f,fecha:e.target.value}))}/>
                       <FL>¿Cómo se pagó?</FL>
                       <div style={S.chipRow}>{FORMA_OPTS.map(o=><Chip key={o} active={corteForm.forma===o} color={VERDE} onClick={()=>setCorteForm(f=>({...f,forma:o}))}>{o}</Chip>)}</div>
                       <div style={{display:"flex",gap:8,marginTop:10}}>
                         <button onClick={()=>setCorteForm(null)} style={{flex:1,...S.btnSec,marginTop:0,padding:"10px 0"}}>Cancelar</button>
-                        <button onClick={liquidarCorte} style={{flex:2,...S.btnPri,marginTop:0,padding:"10px 0",background:VERDE}}>✅ Liquidar {fmtMXN(+p.monto.toFixed(2))}</button>
+                        <button onClick={liquidarCorte} style={{flex:2,...S.btnPri,marginTop:0,padding:"10px 0",background:VERDE}}>Liquidar {fmtMXN(+p.monto.toFixed(2))}</button>
                       </div>
                     </div>
                   ):(
                     <button onClick={()=>setCorteForm({prov,ids:p.ids,fecha:todayISO(),forma:"Transfer Santander"})}
                       style={{...S.actionBtn,marginTop:8,width:"100%",color:VERDE,borderColor:VERDE,background:VERDE_BG,fontSize:12}}>
-                      ✅ Liquidar corte de {prov}
+                      Liquidar corte de {prov}
                     </button>
                   )}
                 </div>
@@ -1794,15 +1807,15 @@ export default function App(){
 
         {vencidos.length>0&&(
           <div style={{...S.alertaBanner,marginBottom:12}}>
-            🔴 {vencidos.length} crédito{vencidos.length!==1?"s":""} vencido{vencidos.length!==1?"s":""} — requiere atención
+            {vencidos.length} crédito{vencidos.length!==1?"s":""} vencido{vencidos.length!==1?"s":""} — requiere atención
           </div>
         )}
 
         {/* Modal pagar */}
         {pagoForm&&(
-          <div style={{background:VERDE_BG,borderRadius:14,padding:16,marginBottom:16,border:"2px solid #A5D6A7"}}>
+          <div style={{background:VERDE_BG,borderRadius:14,padding:16,marginBottom:16,border:"2px solid #EAC6CE"}}>
             <div style={{fontWeight:800,fontSize:14,color:VERDE,marginBottom:12}}>
-              ✅ Registrar pago — {gastos.find(g=>g.id===pagoForm.id)?.concepto}
+              Registrar pago — {gastos.find(g=>g.id===pagoForm.id)?.concepto}
             </div>
             <FL>Fecha de pago</FL>
             <input type="date" style={S.input} value={pagoForm.fecha} onChange={e=>setPagoForm(f=>({...f,fecha:e.target.value}))}/>
@@ -1812,18 +1825,18 @@ export default function App(){
             <input style={S.input} placeholder="Ej: pagado en tienda, transferencia confirmada…" value={pagoForm.nota} onChange={e=>setPagoForm(f=>({...f,nota:e.target.value}))}/>
             <div style={{display:"flex",gap:8,marginTop:12}}>
               <button onClick={()=>setPagoForm(null)} style={{flex:1,...S.btnSec,marginTop:0,padding:"12px 0"}}>Cancelar</button>
-              <button onClick={marcarPagado} style={{flex:1,...S.btnPri,marginTop:0,padding:"12px 0",background:VERDE}}>✅ Confirmar pago</button>
+              <button onClick={marcarPagado} style={{flex:1,...S.btnPri,marginTop:0,padding:"12px 0",background:VERDE}}>Confirmar pago</button>
             </div>
           </div>
         )}
 
         <ST>Pendientes de pago ({pendientes.length})</ST>
-        {pendientes.length===0?<Empty>Sin créditos pendientes 🎉</Empty>:pendientes.map(g=>{
+        {pendientes.length===0?<Empty>Sin créditos pendientes</Empty>:pendientes.map(g=>{
           const venc=g.fecha_vencimiento;
           const isVencido=venc&&venc<todayISO();
           const diasFalta=venc?Math.round((new Date(venc)-new Date(todayISO()))/(1000*60*60*24)):null;
           return(
-            <div key={g.id} style={{...S.card,borderLeft:`4px solid ${isVencido?"#E53935":AMBAR}`,marginBottom:10}}>
+            <div key={g.id} style={{...S.card,borderLeft:`4px solid ${isVencido?"#A6182E":AMBAR}`,marginBottom:10}}>
               <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:8}}>
                 <div>
                   <div style={{fontWeight:800,fontSize:15}}>{g.concepto}</div>
@@ -1831,21 +1844,21 @@ export default function App(){
                     {g.fecha} · {g.quien||"—"} · {cats.find(c=>c.id===g.cat)?.emoji} {cats.find(c=>c.id===g.cat)?.label}
                   </div>
                 </div>
-                <div style={{fontWeight:900,color:isVencido?"#E53935":AMBAR,fontSize:18}}>{fmtMXN(g.monto)}</div>
+                <div style={{fontWeight:900,color:isVencido?"#A6182E":AMBAR,fontSize:18}}>{fmtMXN(g.monto)}</div>
               </div>
               {venc&&(
                 <div style={{fontSize:12,fontWeight:700,marginBottom:8,
-                  color:isVencido?"#E53935":diasFalta<=7?AMBAR:VERDE,
-                  background:isVencido?"#FFEBEE":diasFalta<=7?AMBAR_BG:VERDE_BG,
+                  color:isVencido?"#A6182E":diasFalta<=7?AMBAR:VERDE,
+                  background:isVencido?"#FDEEF1":diasFalta<=7?AMBAR_BG:VERDE_BG,
                   borderRadius:8,padding:"4px 10px",display:"inline-block"}}>
-                  {isVencido?`🔴 Vencido (${Math.abs(diasFalta)} días)`:diasFalta===0?"🟡 Vence hoy":`📅 Vence ${venc} (${diasFalta} días)`}
+                  {isVencido?`Vencido (${Math.abs(diasFalta)} días)`:diasFalta===0?"Vence hoy":`Vence ${venc} (${diasFalta} días)`}
                 </div>
               )}
               {g.nota&&<div style={{fontSize:11,color:GRIS_TEXT,fontStyle:"italic",marginBottom:8}}>{g.nota}</div>}
               <div style={{display:"flex",gap:8}}>
                 <button onClick={()=>startEdit(g)} style={{flex:1,...S.actionBtn,color:AZUL,borderColor:AZUL,background:AZUL_BG,fontSize:12}}>✏️ Editar</button>
                 <button onClick={()=>setPagoForm({id:g.id,fecha:todayISO(),forma:"Efectivo",nota:""})}
-                  style={{flex:2,...S.actionBtn,color:VERDE,borderColor:VERDE,background:VERDE_BG,fontSize:12}}>✅ Registrar pago</button>
+                  style={{flex:2,...S.actionBtn,color:VERDE,borderColor:VERDE,background:VERDE_BG,fontSize:12}}>Registrar pago</button>
               </div>
             </div>
           );
@@ -1855,7 +1868,7 @@ export default function App(){
           <>
             <ST>Pagados ({pagados.length})</ST>
             {pagados.slice(0,20).map(g=>(
-              <div key={g.id} style={{...S.card,borderLeft:"4px solid #A5D6A7",opacity:0.85,marginBottom:8}}>
+              <div key={g.id} style={{...S.card,borderLeft:"4px solid #EAC6CE",opacity:0.85,marginBottom:8}}>
                 <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
                   <div>
                     <div style={{fontWeight:700,fontSize:14}}>{g.concepto}</div>
@@ -1944,7 +1957,7 @@ export default function App(){
             <div style={{fontSize:11,color:GRIS_TEXT,fontWeight:800,textTransform:"uppercase",letterSpacing:0.8}}>Balance del mes</div>
             <button onClick={()=>{setShowMonthPicker(true);}}
               style={{background:BLANCO,border:`1.5px solid ${ROSA}33`,borderRadius:10,padding:"6px 12px",color:ROSA,fontSize:12,fontWeight:800,cursor:"pointer",fontFamily:"inherit",boxShadow:"0 1px 4px rgba(0,0,0,0.04)"}}>
-              📅 {monthLabel(mk)} ▼
+              {monthLabel(mk)} ▼
             </button>
           </div>
 
@@ -1952,16 +1965,16 @@ export default function App(){
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:10}}>
             {/* Balance total */}
             <div style={{background:`linear-gradient(135deg, ${ROSA} 0%, #C2185B 100%)`,borderRadius:16,padding:"14px 14px 12px",color:BLANCO,boxShadow:"0 4px 14px rgba(166,24,46,0.2)"}}>
-              <div style={{fontSize:10,color:"rgba(255,255,255,0.85)",fontWeight:800,textTransform:"uppercase",letterSpacing:0.6,marginBottom:4}}>📊 Total</div>
-              <div style={{fontSize:22,fontWeight:900,letterSpacing:-0.5,color:totalVentasMes-tg>=0?"#C8F7C8":"#FFD4D4",lineHeight:1.1}}>
+              <div style={{fontSize:10,color:"rgba(255,255,255,0.85)",fontWeight:800,textTransform:"uppercase",letterSpacing:0.6,marginBottom:4}}>Total</div>
+              <div style={{fontSize:22,fontWeight:900,letterSpacing:-0.5,color:totalVentasMes-tg>=0?"#FDEEF1":"#FDEEF1",lineHeight:1.1}}>
                 {totalVentasMes-tg>=0?"+":""}{fmtMXN(totalVentasMes-tg)}
               </div>
               <div style={{fontSize:10,color:"rgba(255,255,255,0.7)",marginTop:4}}>Ventas − todos los gastos</div>
             </div>
             {/* Balance efectivo (caja) */}
-            <div style={{background:`linear-gradient(135deg, ${VERDE} 0%, #1B5E20 100%)`,borderRadius:16,padding:"14px 14px 12px",color:BLANCO,boxShadow:"0 4px 14px rgba(46,125,50,0.2)"}}>
-              <div style={{fontSize:10,color:"rgba(255,255,255,0.85)",fontWeight:800,textTransform:"uppercase",letterSpacing:0.6,marginBottom:4}}>💵 En caja</div>
-              <div style={{fontSize:22,fontWeight:900,letterSpacing:-0.5,color:totalVentasMes-tgEfectivo>=0?"#C8F7C8":"#FFD4D4",lineHeight:1.1}}>
+            <div style={{background:`linear-gradient(135deg, ${VERDE} 0%, #672626 100%)`,borderRadius:16,padding:"14px 14px 12px",color:BLANCO,boxShadow:"0 4px 14px rgba(46,125,50,0.2)"}}>
+              <div style={{fontSize:10,color:"rgba(255,255,255,0.85)",fontWeight:800,textTransform:"uppercase",letterSpacing:0.6,marginBottom:4}}>En caja</div>
+              <div style={{fontSize:22,fontWeight:900,letterSpacing:-0.5,color:totalVentasMes-tgEfectivo>=0?"#FDEEF1":"#FDEEF1",lineHeight:1.1}}>
                 {totalVentasMes-tgEfectivo>=0?"+":""}{fmtMXN(totalVentasMes-tgEfectivo)}
               </div>
               <div style={{fontSize:10,color:"rgba(255,255,255,0.7)",marginTop:4}}>Ventas − gastos en efectivo</div>
@@ -1975,16 +1988,16 @@ export default function App(){
               <div style={{fontSize:16,fontWeight:900,color:VERDE,marginTop:2}}>{fmtMXN(totalVentasMes)}</div>
             </div>
             <div style={{background:BLANCO,borderRadius:12,padding:"10px 12px",boxShadow:"0 2px 8px rgba(0,0,0,0.05)",borderLeft:`3px solid ${AZUL}`}}>
-              <div style={{fontSize:10,color:GRIS_TEXT,fontWeight:800,textTransform:"uppercase",letterSpacing:0.4}}>💰 Recolectado</div>
+              <div style={{fontSize:10,color:GRIS_TEXT,fontWeight:800,textTransform:"uppercase",letterSpacing:0.4}}>Recolectado</div>
               <div style={{fontSize:16,fontWeight:900,color:AZUL,marginTop:2}}>{fmtMXN(totalRecolectadoMes)}</div>
             </div>
             <div style={{background:BLANCO,borderRadius:12,padding:"10px 12px",boxShadow:"0 2px 8px rgba(0,0,0,0.05)",borderLeft:`3px solid ${ROSA}`}}>
-              <div style={{fontSize:10,color:GRIS_TEXT,fontWeight:800,textTransform:"uppercase",letterSpacing:0.4}}>💵 Gastos efectivo</div>
+              <div style={{fontSize:10,color:GRIS_TEXT,fontWeight:800,textTransform:"uppercase",letterSpacing:0.4}}>Gastos efectivo</div>
               <div style={{fontSize:16,fontWeight:900,color:ROSA,marginTop:2}}>{fmtMXN(tgEfectivo)}</div>
             </div>
-            <div style={{background:BLANCO,borderRadius:12,padding:"10px 12px",boxShadow:"0 2px 8px rgba(0,0,0,0.05)",borderLeft:`3px solid #6A1B9A`}}>
-              <div style={{fontSize:10,color:GRIS_TEXT,fontWeight:800,textTransform:"uppercase",letterSpacing:0.4}}>💳 Gastos otros</div>
-              <div style={{fontSize:16,fontWeight:900,color:"#6A1B9A",marginTop:2}}>{fmtMXN(tgOtros)}</div>
+            <div style={{background:BLANCO,borderRadius:12,padding:"10px 12px",boxShadow:"0 2px 8px rgba(0,0,0,0.05)",borderLeft:`3px solid #672626`}}>
+              <div style={{fontSize:10,color:GRIS_TEXT,fontWeight:800,textTransform:"uppercase",letterSpacing:0.4}}>Gastos otros</div>
+              <div style={{fontSize:16,fontWeight:900,color:"#672626",marginTop:2}}>{fmtMXN(tgOtros)}</div>
             </div>
           </div>
         </div>
@@ -1995,12 +2008,12 @@ export default function App(){
             style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.5)",zIndex:300,display:"flex",alignItems:"center",justifyContent:"center",padding:24}}>
             <div onClick={e=>e.stopPropagation()}
               style={{background:BLANCO,borderRadius:20,padding:"20px",width:"100%",maxWidth:340,maxHeight:"70vh",overflowY:"auto"}}>
-              <div style={{fontSize:16,fontWeight:900,color:GRIS_DARK,marginBottom:14}}>📅 Selecciona el mes</div>
+              <div style={{fontSize:16,fontWeight:900,color:GRIS_DARK,marginBottom:14}}>Selecciona el mes</div>
               {months.map(m=>{
                 const tgM=totG(m);
                 return(
                   <button key={m} onClick={()=>{setResMK(m===currentMK?null:m);setShowMonthPicker(false);}}
-                    style={{display:"flex",justifyContent:"space-between",alignItems:"center",width:"100%",padding:"12px 14px",borderRadius:12,border:mk===m?`2px solid ${ROSA}`:"1.5px solid #EEE",background:mk===m?ROSA_BG:BLANCO,marginBottom:8,cursor:"pointer",fontFamily:"inherit"}}>
+                    style={{display:"flex",justifyContent:"space-between",alignItems:"center",width:"100%",padding:"12px 14px",borderRadius:12,border:mk===m?`2px solid ${ROSA}`:"1.5px solid #F3D9DF",background:mk===m?ROSA_BG:BLANCO,marginBottom:8,cursor:"pointer",fontFamily:"inherit"}}>
                     <span style={{fontWeight:800,fontSize:14,color:mk===m?ROSA:GRIS_DARK}}>{monthLabel(m)}</span>
                     <span style={{fontSize:12,color:GRIS_TEXT,fontWeight:700}}>{fmtMXN(tgM)}</span>
                   </button>
@@ -2013,9 +2026,9 @@ export default function App(){
         {/* ═══ BARRA DE TABS ═══ */}
         <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:6,marginBottom:14,background:GRIS_LIGHT,padding:4,borderRadius:12}}>
           {[
-            {id:"resumen",icon:"📊",label:"Resumen"},
-            {id:"gastos",icon:"💸",label:`Gastos ${lista.length>0?`(${lista.length})`:""}`},
-            {id:"recolecciones",icon:"💰",label:"Cobranza"},
+            {id:"resumen",icon:"",label:"Resumen"},
+            {id:"gastos",icon:"",label:`Gastos ${lista.length>0?`(${lista.length})`:""}`},
+            {id:"recolecciones",icon:"",label:"Cobranza"},
           ].map(t=>(
             <button key={t.id} onClick={()=>setResTab(t.id)}
               style={{
@@ -2039,31 +2052,31 @@ export default function App(){
           <>
             {/* Alertas rápidas */}
             {totCred>0&&<button onClick={()=>setView("creditos")} style={{...S.alertaBanner,marginBottom:8,width:"100%",border:`1px solid ${AMBAR}`,cursor:"pointer",fontFamily:"inherit",textAlign:"left"}}>
-              ⏳ <strong>{fmtMXN(totCred)}</strong> en créditos pendientes →
+              <strong>{fmtMXN(totCred)}</strong> en créditos pendientes →
             </button>}
             {pendienteMes>0&&<div style={{...S.alertaBanner,background:VERDE_BG,color:VERDE,border:`1px solid ${VERDE}`,marginBottom:8}}>
-              💵 <strong>{fmtMXN(pendienteMes)}</strong> de efectivo sin recolectar ({diasMesPendientes.length} días)
+              <strong>{fmtMXN(pendienteMes)}</strong> de efectivo sin recolectar ({diasMesPendientes.length} días)
             </div>}
-            {faltantesMes>0&&<div style={{...S.alertaBanner,background:"#FFEBEE",color:"#E53935",border:"1px solid #EF9A9A",marginBottom:8}}>
-              🔴 <strong>{fmtMXN(faltantesMes)}</strong> en faltantes este mes
+            {faltantesMes>0&&<div style={{...S.alertaBanner,background:"#FDEEF1",color:"#A6182E",border:"1px solid #EAC6CE",marginBottom:8}}>
+              <strong>{fmtMXN(faltantesMes)}</strong> en faltantes este mes
             </div>}
 
             {/* Comparación con mes anterior */}
             {tvPrev>0&&(
               <>
-                <ST>📈 Este mes vs anterior</ST>
+                <ST>Este mes vs anterior</ST>
                 <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:16}}>
                   <div style={{background:BLANCO,borderRadius:12,padding:"12px 14px",boxShadow:"0 2px 8px rgba(0,0,0,0.05)",borderTop:`3px solid ${VERDE}`}}>
-                    <div style={{fontSize:10,color:VERDE,fontWeight:800,marginBottom:4}}>💵 VENTAS</div>
+                    <div style={{fontSize:10,color:VERDE,fontWeight:800,marginBottom:4}}>VENTAS</div>
                     <div style={{fontSize:17,fontWeight:900,color:VERDE}}>{fmtMXN(totalVentasMes)}</div>
                     <div style={{fontSize:10,color:GRIS_TEXT,marginTop:2}}>{fmtMXN(tvPrev)} mes pasado</div>
-                    {diffVentas&&<div style={{fontSize:11,fontWeight:800,color:diffVentas.up?VERDE:"#E53935",marginTop:2}}>{diffVentas.up?"▲":"▼"} {Math.abs(diffVentas.pct)}%</div>}
+                    {diffVentas&&<div style={{fontSize:11,fontWeight:800,color:diffVentas.up?VERDE:"#A6182E",marginTop:2}}>{diffVentas.up?"▲":"▼"} {Math.abs(diffVentas.pct)}%</div>}
                   </div>
                   <div style={{background:BLANCO,borderRadius:12,padding:"12px 14px",boxShadow:"0 2px 8px rgba(0,0,0,0.05)",borderTop:`3px solid ${ROSA}`}}>
-                    <div style={{fontSize:10,color:ROSA,fontWeight:800,marginBottom:4}}>🛒 GASTOS</div>
+                    <div style={{fontSize:10,color:ROSA,fontWeight:800,marginBottom:4}}>GASTOS</div>
                     <div style={{fontSize:17,fontWeight:900,color:ROSA}}>{fmtMXN(tg)}</div>
                     <div style={{fontSize:10,color:GRIS_TEXT,marginTop:2}}>{fmtMXN(tgPrev)} mes pasado</div>
-                    {diffGastos&&<div style={{fontSize:11,fontWeight:800,color:diffGastos.up?"#E53935":VERDE,marginTop:2}}>{diffGastos.up?"▲":"▼"} {Math.abs(diffGastos.pct)}%</div>}
+                    {diffGastos&&<div style={{fontSize:11,fontWeight:800,color:diffGastos.up?"#A6182E":VERDE,marginTop:2}}>{diffGastos.up?"▲":"▼"} {Math.abs(diffGastos.pct)}%</div>}
                   </div>
                 </div>
               </>
@@ -2072,7 +2085,7 @@ export default function App(){
             {/* Top 3 categorías del mes */}
             {Object.keys(catTot).length>0&&(
               <>
-                <ST>🏆 Top categorías de gasto</ST>
+                <ST>Top categorías de gasto</ST>
                 <div style={{background:BLANCO,borderRadius:14,padding:"14px",marginBottom:16,boxShadow:"0 2px 8px rgba(0,0,0,0.05)"}}>
                   {cats.filter(c=>catTot[c.id]).sort((a,b)=>(catTot[b.id]||0)-(catTot[a.id]||0)).slice(0,3).map((c,i)=>{
                     const pct=tg?Math.round((catTot[c.id]/tg)*100):0;
@@ -2084,7 +2097,7 @@ export default function App(){
                             <span style={{color:GRIS_DARK,fontWeight:700}}>{c.emoji} {c.label}</span>
                             <span style={{color:c.color,fontWeight:900}}>{fmtMXN(catTot[c.id])}</span>
                           </div>
-                          <div style={{height:5,background:"#F0F0F0",borderRadius:3,overflow:"hidden"}}>
+                          <div style={{height:5,background:"#F3D9DF",borderRadius:3,overflow:"hidden"}}>
                             <div style={{height:"100%",width:`${pct}%`,background:c.color,borderRadius:3}}/>
                           </div>
                         </div>
@@ -2117,10 +2130,10 @@ export default function App(){
               const maxVT=Math.max(...filas.map(f=>f.vt),1);
               return(
                 <>
-                  <ST>🏪 Comparativa entre sucursales</ST>
+                  <ST>Comparativa entre sucursales</ST>
                   <div style={{background:BLANCO,borderRadius:14,padding:"14px",marginBottom:16,boxShadow:"0 2px 8px rgba(0,0,0,0.05)"}}>
                     {filas.map((f,i)=>(
-                      <div key={f.s.id} style={{paddingBottom:i<filas.length-1?12:0,marginBottom:i<filas.length-1?12:0,borderBottom:i<filas.length-1?"1px solid #F0F0F0":"none"}}>
+                      <div key={f.s.id} style={{paddingBottom:i<filas.length-1?12:0,marginBottom:i<filas.length-1?12:0,borderBottom:i<filas.length-1?"1px solid #F3D9DF":"none"}}>
                         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
                           <button onClick={()=>setSucursalActiva(f.s.id)}
                             style={{display:"flex",alignItems:"center",gap:6,background:"none",border:"none",cursor:"pointer",fontFamily:"inherit",padding:0}}>
@@ -2128,22 +2141,22 @@ export default function App(){
                             <span style={{fontSize:14,fontWeight:900,color:f.s.color||GRIS_DARK}}>{f.s.nombre}</span>
                             <span style={{fontSize:10,color:GRIS_TEXT,marginLeft:4}}>ver →</span>
                           </button>
-                          <div style={{fontSize:14,fontWeight:900,color:f.balance>=0?VERDE:"#E53935"}}>{f.balance>=0?"+":""}{fmtMXN(f.balance)}</div>
+                          <div style={{fontSize:14,fontWeight:900,color:f.balance>=0?VERDE:"#A6182E"}}>{f.balance>=0?"+":""}{fmtMXN(f.balance)}</div>
                         </div>
                         {/* Barra ventas */}
                         <div style={{display:"flex",justifyContent:"space-between",fontSize:11,marginBottom:3}}>
-                          <span style={{color:VERDE,fontWeight:700}}>💵 Ventas</span>
+                          <span style={{color:VERDE,fontWeight:700}}>Ventas</span>
                           <span style={{color:VERDE,fontWeight:800}}>{fmtMXN(f.vt)}</span>
                         </div>
-                        <div style={{height:5,background:"#F0F0F0",borderRadius:3,overflow:"hidden",marginBottom:6}}>
+                        <div style={{height:5,background:"#F3D9DF",borderRadius:3,overflow:"hidden",marginBottom:6}}>
                           <div style={{height:"100%",width:`${Math.round((f.vt/maxVT)*100)}%`,background:VERDE,borderRadius:3}}/>
                         </div>
                         {/* Barra gastos */}
                         <div style={{display:"flex",justifyContent:"space-between",fontSize:11,marginBottom:3}}>
-                          <span style={{color:ROSA,fontWeight:700}}>🛒 Gastos</span>
+                          <span style={{color:ROSA,fontWeight:700}}>Gastos</span>
                           <span style={{color:ROSA,fontWeight:800}}>{fmtMXN(f.gt)}</span>
                         </div>
-                        <div style={{height:5,background:"#F0F0F0",borderRadius:3,overflow:"hidden",marginBottom:6}}>
+                        <div style={{height:5,background:"#F3D9DF",borderRadius:3,overflow:"hidden",marginBottom:6}}>
                           <div style={{height:"100%",width:`${Math.round((f.gt/maxGT)*100)}%`,background:ROSA,borderRadius:3}}/>
                         </div>
                         {/* Mini KPIs */}
@@ -2177,7 +2190,7 @@ export default function App(){
               const topMot=Object.entries(porMot).sort((a,b)=>b[1]-a[1]).slice(0,3);
               return(
                 <>
-                  <ST>🗑️ Merma del mes</ST>
+                  <ST>Merma del mes</ST>
                   <div style={{background:BLANCO,borderRadius:14,padding:"14px",marginBottom:16,boxShadow:"0 2px 8px rgba(0,0,0,0.05)",borderTop:`3px solid ${ROSA}`}}>
                     <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:12}}>
                       <div>
@@ -2197,7 +2210,7 @@ export default function App(){
                           <span style={{fontWeight:700,color:GRIS_DARK}}>{sucEmoji(f.id)} {sucName(f.id)}</span>
                           <span style={{fontWeight:800,color:ROSA}}>{fmtMXN(+f.v.toFixed(0))}</span>
                         </div>
-                        <div style={{height:5,background:"#F0F0F0",borderRadius:3,overflow:"hidden"}}>
+                        <div style={{height:5,background:"#F3D9DF",borderRadius:3,overflow:"hidden"}}>
                           <div style={{height:"100%",width:`${Math.round((f.v/maxS)*100)}%`,background:ROSA,borderRadius:3}}/>
                         </div>
                       </div>
@@ -2217,13 +2230,13 @@ export default function App(){
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginTop:8}}>
               <button onClick={()=>setResTab("gastos")}
                 style={{background:BLANCO,border:"none",borderRadius:14,padding:"14px",boxShadow:"0 2px 8px rgba(0,0,0,0.05)",cursor:"pointer",fontFamily:"inherit",textAlign:"left",borderLeft:`3px solid ${ROSA}`}}>
-                <div style={{fontSize:11,color:GRIS_TEXT,fontWeight:800,textTransform:"uppercase",letterSpacing:0.4}}>💸 Ver gastos</div>
+                <div style={{fontSize:11,color:GRIS_TEXT,fontWeight:800,textTransform:"uppercase",letterSpacing:0.4}}>Ver gastos</div>
                 <div style={{fontSize:15,fontWeight:900,color:ROSA,marginTop:4}}>{listaCompleta.length} este mes</div>
                 <div style={{fontSize:10,color:GRIS_TEXT,marginTop:2}}>Toca para detalle →</div>
               </button>
               <button onClick={()=>setResTab("recolecciones")}
                 style={{background:BLANCO,border:"none",borderRadius:14,padding:"14px",boxShadow:"0 2px 8px rgba(0,0,0,0.05)",cursor:"pointer",fontFamily:"inherit",textAlign:"left",borderLeft:`3px solid ${AZUL}`}}>
-                <div style={{fontSize:11,color:GRIS_TEXT,fontWeight:800,textTransform:"uppercase",letterSpacing:0.4}}>💰 Cobranza</div>
+                <div style={{fontSize:11,color:GRIS_TEXT,fontWeight:800,textTransform:"uppercase",letterSpacing:0.4}}>Cobranza</div>
                 <div style={{fontSize:15,fontWeight:900,color:AZUL,marginTop:4}}>{recoleccionesMes.length} recolecciones</div>
                 <div style={{fontSize:10,color:GRIS_TEXT,marginTop:2}}>Toca para detalle →</div>
               </button>
@@ -2239,38 +2252,38 @@ export default function App(){
             {/* Desglose por método de pago */}
             {tg>0&&(
               <>
-                <ST>💳 Por método de pago</ST>
+                <ST>Por método de pago</ST>
                 <div style={{background:BLANCO,borderRadius:14,padding:"14px",marginBottom:14,boxShadow:"0 2px 8px rgba(0,0,0,0.05)"}}>
                   {Object.entries(porForma).sort((a,b)=>b[1]-a[1]).map(([forma,monto])=>{
                     const pct=tg?Math.round((monto/tg)*100):0;
                     const esEfectivo=forma==="Efectivo";
                     const color=esEfectivo?VERDE:AZUL;
-                    const emoji=esEfectivo?"💵":forma.toLowerCase().includes("tarjeta")?"💳":forma.toLowerCase().includes("transfer")?"🏦":forma.toLowerCase().includes("mercado")?"📱":"💰";
+                    const emoji="";
                     return(
                       <div key={forma} style={{marginBottom:10}}>
                         <div style={{display:"flex",justifyContent:"space-between",fontSize:13,marginBottom:4}}>
                           <span style={{color:GRIS_DARK,fontWeight:700}}>{emoji} {forma}</span>
                           <span style={{color,fontWeight:800}}>{fmtMXN(monto)} <span style={{color:GRIS_TEXT,fontWeight:600,fontSize:11}}>({pct}%)</span></span>
                         </div>
-                        <div style={{height:5,background:"#F0F0F0",borderRadius:3,overflow:"hidden"}}>
+                        <div style={{height:5,background:"#F3D9DF",borderRadius:3,overflow:"hidden"}}>
                           <div style={{height:"100%",width:`${pct}%`,background:color,borderRadius:3}}/>
                         </div>
                       </div>
                     );
                   })}
-                  <div style={{display:"flex",justifyContent:"space-between",fontSize:11,color:GRIS_TEXT,marginTop:8,paddingTop:10,borderTop:"1px solid #F0F0F0"}}>
-                    <span>💵 Efectivo: <strong style={{color:VERDE}}>{fmtMXN(tgEfectivo)}</strong></span>
-                    <span>💳 Otros: <strong style={{color:AZUL}}>{fmtMXN(tgOtros)}</strong></span>
+                  <div style={{display:"flex",justifyContent:"space-between",fontSize:11,color:GRIS_TEXT,marginTop:8,paddingTop:10,borderTop:"1px solid #F3D9DF"}}>
+                    <span>Efectivo: <strong style={{color:VERDE}}>{fmtMXN(tgEfectivo)}</strong></span>
+                    <span>Otros: <strong style={{color:AZUL}}>{fmtMXN(tgOtros)}</strong></span>
                   </div>
                 </div>
               </>
             )}
 
             {/* Filtros */}
-            <ST>🔍 Filtrar</ST>
+            <ST>Filtrar</ST>
             <div style={{position:"relative",marginBottom:10}}>
               <input value={resBuscar} onChange={e=>setResBuscar(e.target.value)}
-                placeholder="🔍 Buscar proveedor o concepto..."
+                placeholder="Buscar proveedor o concepto..."
                 style={{...S.input,paddingRight:resBuscar?40:14}}/>
               {resBuscar&&(
                 <button onClick={()=>setResBuscar("")}
@@ -2303,7 +2316,7 @@ export default function App(){
             {/* Filtro fechas colapsable */}
             <button onClick={()=>setResFiltrosOpen(!resFiltrosOpen)}
               style={{width:"100%",marginBottom:resFiltrosOpen?0:14,background:GRIS_LIGHT,border:"none",borderRadius:resFiltrosOpen?"10px 10px 0 0":10,padding:"8px 14px",fontSize:11,fontWeight:800,color:GRIS_MED,cursor:"pointer",fontFamily:"inherit",textTransform:"uppercase",letterSpacing:0.4,textAlign:"left"}}>
-              📅 Rango de fechas {resFiltrosOpen?"▲":"▼"}
+              Rango de fechas {resFiltrosOpen?"▲":"▼"}
               {(resDesde||resHasta)&&<span style={{marginLeft:8,fontSize:10,color:ROSA}}>● activo</span>}
             </button>
             {resFiltrosOpen&&(
@@ -2325,7 +2338,7 @@ export default function App(){
             {(resCat!=="todos"||filtroQ!=="todos"||resBuscar||resDesde||resHasta)&&(
               <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",background:ROSA_BG,padding:"10px 14px",borderRadius:12,marginBottom:14,border:`1px solid ${ROSA}33`}}>
                 <div style={{fontSize:12,color:ROSA,fontWeight:800}}>
-                  📊 {lista.length}/{gMes(mk).length} · <strong>{fmtMXN(tg)}</strong>
+                  {lista.length}/{gMes(mk).length} · <strong>{fmtMXN(tg)}</strong>
                 </div>
                 <button onClick={()=>{setResCat("todos");setFiltroQ("todos");setResBuscar("");setResDesde("");setResHasta("");}}
                   style={{background:"none",border:"none",color:ROSA,fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>
@@ -2335,7 +2348,7 @@ export default function App(){
             )}
 
             {/* Lista de gastos */}
-            <ST>📋 Gastos {lista.length>0?`(${lista.length})`:""}</ST>
+            <ST>Gastos {lista.length>0?`(${lista.length})`:""}</ST>
             {lista.length===0?<Empty>Sin gastos con esos filtros</Empty>:lista.map(g=><GastoRow key={g.id} g={g} onDelete={deleteGasto} onEdit={startEdit} inusual={esInusual(g.cat,g.monto)} canEdit={usuarioActual==="Andres"||usuarioActual==="José Luis"||(usuarioActual!=="Apolo"&&g.quien===usuarioActual)} sucursalLabel={mkSucLabel(g.sucursal_id)} cats={cats}/>)}
           </>
         )}
@@ -2347,7 +2360,7 @@ export default function App(){
           <>
             {/* Resumen recolectado */}
             <div style={{background:BLANCO,borderRadius:14,padding:"14px",marginBottom:14,boxShadow:"0 2px 8px rgba(0,0,0,0.05)"}}>
-              <div style={{display:"flex",justifyContent:"space-between",paddingBottom:10,marginBottom:10,borderBottom:"1px solid #F0F0F0"}}>
+              <div style={{display:"flex",justifyContent:"space-between",paddingBottom:10,marginBottom:10,borderBottom:"1px solid #F3D9DF"}}>
                 <div>
                   <div style={{fontSize:11,color:GRIS_TEXT,fontWeight:700,marginBottom:2}}>EFECTIVO RECOLECTADO</div>
                   <div style={{fontSize:24,fontWeight:900,color:VERDE}}>{fmtMXN(totalRecolectadoMes)}</div>
@@ -2355,8 +2368,8 @@ export default function App(){
                 </div>
                 {faltantesMes>0&&(
                   <div style={{textAlign:"right"}}>
-                    <div style={{fontSize:11,color:"#E53935",fontWeight:700,marginBottom:2}}>FALTANTES</div>
-                    <div style={{fontSize:18,fontWeight:900,color:"#E53935"}}>{fmtMXN(faltantesMes)}</div>
+                    <div style={{fontSize:11,color:"#A6182E",fontWeight:700,marginBottom:2}}>FALTANTES</div>
+                    <div style={{fontSize:18,fontWeight:900,color:"#A6182E"}}>{fmtMXN(faltantesMes)}</div>
                   </div>
                 )}
               </div>
@@ -2365,10 +2378,10 @@ export default function App(){
                 return(
                   <div key={nombre} style={{marginBottom:8}}>
                     <div style={{display:"flex",justifyContent:"space-between",fontSize:13,marginBottom:3}}>
-                      <span style={{color:GRIS_DARK,fontWeight:700}}>{nombre==="Apolo"?"🧑 ":"👤 "}{nombre}</span>
+                      <span style={{color:GRIS_DARK,fontWeight:700}}>{nombre==="Apolo"?"":""}{nombre}</span>
                       <span style={{color:VERDE,fontWeight:800}}>{fmtMXN(monto)} <span style={{color:GRIS_TEXT,fontWeight:600,fontSize:11}}>({pct}%)</span></span>
                     </div>
-                    <div style={{height:5,background:"#F0F0F0",borderRadius:3,overflow:"hidden"}}>
+                    <div style={{height:5,background:"#F3D9DF",borderRadius:3,overflow:"hidden"}}>
                       <div style={{height:"100%",width:`${pct}%`,background:VERDE,borderRadius:3}}/>
                     </div>
                   </div>
@@ -2379,7 +2392,7 @@ export default function App(){
             {/* Pendiente de recolectar */}
             {diasMesPendientes.length>0&&(
               <div style={{background:VERDE_BG,border:`1px solid ${VERDE}`,borderRadius:12,padding:"12px 14px",marginBottom:14}}>
-                <div style={{fontSize:11,color:VERDE,fontWeight:800,textTransform:"uppercase",letterSpacing:0.4}}>⏳ Pendiente de recolectar</div>
+                <div style={{fontSize:11,color:VERDE,fontWeight:800,textTransform:"uppercase",letterSpacing:0.4}}>Pendiente de recolectar</div>
                 <div style={{fontSize:20,fontWeight:900,color:VERDE,marginTop:4}}>{fmtMXN(pendienteMes)}</div>
                 <div style={{fontSize:11,color:VERDE,marginTop:2}}>{diasMesPendientes.length} día{diasMesPendientes.length!==1?"s":""} sin recolectar</div>
               </div>
@@ -2388,7 +2401,7 @@ export default function App(){
             {/* Notas de ventas */}
             {ventasMes.filter(v=>v.nota).length>0&&(
               <>
-                <ST>📝 Notas de ventas</ST>
+                <ST>Notas de ventas</ST>
                 {ventasMes.filter(v=>v.nota).map(v=>(
                   <div key={v.id} style={{background:BLANCO,borderRadius:12,padding:"10px 14px",marginBottom:8,boxShadow:"0 2px 6px rgba(0,0,0,0.04)",borderLeft:`3px solid ${VERDE}`}}>
                     <div style={{fontSize:11,color:GRIS_TEXT,marginBottom:3}}>{v.fecha} · {v.quien||"—"} · {fmtMXN(v.efectivo)}</div>
@@ -2401,7 +2414,7 @@ export default function App(){
             {/* Lista de recolecciones del mes */}
             {recoleccionesMes.length>0&&(
               <>
-                <ST>💰 Recolecciones del mes</ST>
+                <ST>Recolecciones del mes</ST>
                 {recoleccionesMes.sort((a,b)=>b.fecha_recoleccion.localeCompare(a.fecha_recoleccion)).map(r=>{
                   const sl=mkSucLabel(r.sucursal_id);
                   return(
@@ -2417,7 +2430,7 @@ export default function App(){
                       </div>
                       <div style={{textAlign:"right"}}>
                         <div style={{fontSize:15,fontWeight:900,color:VERDE}}>{fmtMXN(r.monto_fisico??r.monto_total)}</div>
-                        {num(r.faltante)>0&&<div style={{fontSize:11,color:"#E53935",fontWeight:700}}>−{fmtMXN(r.faltante)}</div>}
+                        {num(r.faltante)>0&&<div style={{fontSize:11,color:"#A6182E",fontWeight:700}}>−{fmtMXN(r.faltante)}</div>}
                       </div>
                     </div>
                   </button>
@@ -2439,7 +2452,7 @@ export default function App(){
   // ══════════════════════════════════════════════════════════════════════════
   if(view==="historial"){if(!PUEDE_VER_NUMEROS.includes(usuarioActual))return null; return(
     <Screen title="Historial" onBack={()=>setView("inicio")}
-      action={<ExportBtn label="📥 Todo" onClick={()=>exportExcel(gastos,ventas,recolecciones,null,sucursales,sucursalActiva,cats,mermas)}/>}>
+      action={<ExportBtn label="Todo" onClick={()=>exportExcel(gastos,ventas,recolecciones,null,sucursales,sucursalActiva,cats,mermas)}/>}>
       {months.length===0?<Empty>Sin registros</Empty>:months.map(mk=>(
         <button key={mk} onClick={()=>{setSelMonth(mk);setView("detalle");}} style={S.monthCard}>
           <div>
@@ -2448,7 +2461,7 @@ export default function App(){
           </div>
           <div style={{textAlign:"right"}}>
             <div style={{fontWeight:900,fontSize:20,color:ROSA}}>{fmtMXN(totG(mk))}</div>
-            <div style={{fontSize:11,color:"#CCC",marginTop:2}}>ver →</div>
+            <div style={{fontSize:11,color:"#C58E99",marginTop:2}}>ver →</div>
           </div>
         </button>
       ))}
@@ -2478,7 +2491,7 @@ export default function App(){
               <div style={{...S.catEmoji,background:c.color+"22",color:c.color}}>{c.emoji}</div>
               <div style={{flex:1}}>
                 <div style={{fontWeight:700,fontSize:13}}>{c.label}</div>
-                <div style={{height:4,background:"#F0F0F0",borderRadius:2,marginTop:5,overflow:"hidden"}}>
+                <div style={{height:4,background:"#F3D9DF",borderRadius:2,marginTop:5,overflow:"hidden"}}>
                   <div style={{height:"100%",width:`${pct}%`,background:c.color,borderRadius:2}}/>
                 </div>
                 <div style={{fontSize:10,color:GRIS_TEXT,marginTop:2}}>{pct}%</div>
@@ -2531,18 +2544,18 @@ export default function App(){
     const maxAvgDia=Math.max(...avgPorDia,1);
 
     return(
-      <Screen title="Tendencias 📉" onBack={()=>setView("inicio")} action={<ExportBtn onClick={()=>exportExcel(gastos,ventas,recolecciones,null,sucursales,sucursalActiva,cats,mermas)} label="📥 Excel"/>}>
+      <Screen title="Tendencias" onBack={()=>setView("inicio")} action={<ExportBtn onClick={()=>exportExcel(gastos,ventas,recolecciones,null,sucursales,sucursalActiva,cats,mermas)} label="Excel"/>}>
 
         {/* KPIs del mes */}
-        <ST>📅 Este mes — {monthLabel(mk)}</ST>
+        <ST>Este mes — {monthLabel(mk)}</ST>
         <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:16}}>
           {[
-            {label:"💵 Ventas",val:tvM,color:VERDE},
-            {label:"📊 Prom/día",val:promedioVenta,color:AZUL},
-            {label:"💵 Gastos efectivo",val:tgEfectivoM,color:ROSA},
-            {label:"💳 Gastos otros",val:tgOtrosM,color:AZUL},
-            {label:`${balance>=0?"✅":"🔴"} Balance total`,val:balance,color:balance>=0?VERDE:"#E53935"},
-            {label:`${balanceEfectivo>=0?"✅":"🔴"} Balance efectivo`,val:balanceEfectivo,color:balanceEfectivo>=0?VERDE:"#E53935"},
+            {label:"Ventas",val:tvM,color:VERDE},
+            {label:"Prom/día",val:promedioVenta,color:AZUL},
+            {label:"Gastos efectivo",val:tgEfectivoM,color:ROSA},
+            {label:"Gastos otros",val:tgOtrosM,color:AZUL},
+            {label:"Balance total",val:balance,color:balance>=0?VERDE:"#A6182E"},
+            {label:"Balance efectivo",val:balanceEfectivo,color:balanceEfectivo>=0?VERDE:"#A6182E"},
           ].map(k=>(
             <div key={k.label} style={{background:BLANCO,borderRadius:14,padding:"14px 12px",boxShadow:"0 2px 10px rgba(0,0,0,0.06)",borderTop:`3px solid ${k.color}`}}>
               <div style={{fontSize:10,color:k.color,fontWeight:800,marginBottom:6}}>{k.label}</div>
@@ -2552,7 +2565,7 @@ export default function App(){
         </div>
 
         {/* Gráfica de barras: Ventas vs Gastos últimos 6 meses */}
-        <ST>📊 Ventas vs Gastos — últimos 6 meses</ST>
+        <ST>Ventas vs Gastos — últimos 6 meses</ST>
         <div style={{background:BLANCO,borderRadius:16,padding:"16px 12px 12px",marginBottom:16,boxShadow:"0 2px 10px rgba(0,0,0,0.06)"}}>
           <div style={{display:"flex",gap:12,marginBottom:8}}>
             <div style={{display:"flex",alignItems:"center",gap:4,fontSize:11,color:VERDE,fontWeight:700}}><div style={{width:10,height:10,borderRadius:2,background:VERDE}}/> Ventas</div>
@@ -2569,10 +2582,10 @@ export default function App(){
               </div>
             ))}
           </div>
-          <div style={{display:"flex",justifyContent:"space-between",marginTop:8,paddingTop:8,borderTop:"1px solid #F5F5F5"}}>
+          <div style={{display:"flex",justifyContent:"space-between",marginTop:8,paddingTop:8,borderTop:"1px solid #FBF1F3"}}>
             {dataBarras.map((d,i)=>(
               <div key={i} style={{flex:1,textAlign:"center"}}>
-                <div style={{fontSize:8,color:d.ventas>=d.gastos?VERDE:"#E53935",fontWeight:800}}>
+                <div style={{fontSize:8,color:d.ventas>=d.gastos?VERDE:"#A6182E",fontWeight:800}}>
                   {d.ventas||d.gastos?`${d.ventas>=d.gastos?"+":"-"}${fmtMXN(Math.abs(d.ventas-d.gastos)).replace("$","").replace(",","k").slice(0,4)}`:"—"}
                 </div>
               </div>
@@ -2581,7 +2594,7 @@ export default function App(){
         </div>
 
         {/* Promedio de venta por día de semana */}
-        <ST>📅 ¿Qué días se vende más?</ST>
+        <ST>¿Qué días se vende más?</ST>
         <div style={{background:BLANCO,borderRadius:16,padding:"16px 12px 12px",marginBottom:16,boxShadow:"0 2px 10px rgba(0,0,0,0.06)"}}>
           <div style={{display:"flex",alignItems:"flex-end",gap:4,height:80}}>
             {diasNombres.map((dia,i)=>{
@@ -2601,18 +2614,18 @@ export default function App(){
         </div>
 
         {/* Top proveedores */}
-        <ST>🏆 Top proveedores / gastos acumulados</ST>
+        <ST>Top proveedores / gastos acumulados</ST>
         <div style={{background:BLANCO,borderRadius:16,padding:"14px",marginBottom:16,boxShadow:"0 2px 10px rgba(0,0,0,0.06)"}}>
           {topProveedores.length===0?<Empty>Sin datos</Empty>:topProveedores.map(([nombre,monto],i)=>{
             const pct=totalGastosTodo?Math.round((monto/totalGastosTodo)*100):0;
-            const colores=[ROSA,AMBAR,AZUL,VERDE,"#6A1B9A"];
+            const colores=[ROSA,AMBAR,AZUL,VERDE,"#672626"];
             return(
               <div key={nombre} style={{marginBottom:12}}>
                 <div style={{display:"flex",justifyContent:"space-between",marginBottom:4}}>
                   <div style={{fontSize:13,fontWeight:700,color:GRIS_DARK}}>{i+1}. {nombre}</div>
                   <div style={{fontSize:13,fontWeight:900,color:colores[i]}}>{fmtMXN(monto)}</div>
                 </div>
-                <div style={{height:6,background:"#F0F0F0",borderRadius:3,overflow:"hidden"}}>
+                <div style={{height:6,background:"#F3D9DF",borderRadius:3,overflow:"hidden"}}>
                   <div style={{height:"100%",width:`${pct}%`,background:colores[i],borderRadius:3,transition:"width 0.5s"}}/>
                 </div>
                 <div style={{fontSize:10,color:GRIS_TEXT,marginTop:2}}>{pct}% del total</div>
@@ -2622,7 +2635,7 @@ export default function App(){
         </div>
 
         {/* Gráfica de categorías acumuladas (todo el tiempo) */}
-        <ST>🍰 Distribución de gastos por categoría</ST>
+        <ST>Distribución de gastos por categoría</ST>
         <div style={{background:BLANCO,borderRadius:16,padding:"14px",marginBottom:16,boxShadow:"0 2px 10px rgba(0,0,0,0.06)"}}>
           {cats.filter(c=>{const tot=gastos.filter(g=>g.cat===c.id).reduce((s,g)=>s+num(g.monto),0);return tot>0;}).sort((a,b)=>{
             const ta=gastos.filter(g=>g.cat===a.id).reduce((s,g)=>s+num(g.monto),0);
@@ -2639,7 +2652,7 @@ export default function App(){
                     <span style={{fontSize:12,fontWeight:700}}>{c.label}</span>
                     <span style={{fontSize:12,fontWeight:900,color:c.color}}>{fmtMXN(tot)}</span>
                   </div>
-                  <div style={{height:5,background:"#F0F0F0",borderRadius:3,overflow:"hidden"}}>
+                  <div style={{height:5,background:"#F3D9DF",borderRadius:3,overflow:"hidden"}}>
                     <div style={{height:"100%",width:`${pct}%`,background:c.color,borderRadius:3}}/>
                   </div>
                 </div>
@@ -2650,7 +2663,7 @@ export default function App(){
         </div>
 
         {/* Reporte para inversores */}
-        <ST>📋 Resumen ejecutivo (inversores)</ST>
+        <ST>Resumen ejecutivo (inversores)</ST>
         <div style={{background:BLANCO,borderRadius:16,padding:"18px",marginBottom:16,boxShadow:"0 2px 10px rgba(0,0,0,0.06)",border:`1.5px solid ${ROSA}22`}}>
           <div style={{fontSize:14,fontWeight:900,color:GRIS_DARK,marginBottom:12}}>Lady Fresa · {monthLabel(mk)}</div>
           {[
@@ -2658,21 +2671,21 @@ export default function App(){
             {label:"Gastos en efectivo",val:fmtMXN(tgEfectivoM),color:ROSA},
             {label:"Gastos con tarjeta / otros",val:fmtMXN(tgOtrosM),color:AZUL},
             {label:"Total gastos operativos",val:fmtMXN(tgM),color:ROSA},
-            {label:"Balance neto (total)",val:fmtMXN(balance),color:balance>=0?VERDE:"#E53935"},
-            {label:"Balance efectivo (caja)",val:fmtMXN(balanceEfectivo),color:balanceEfectivo>=0?VERDE:"#E53935"},
-            {label:"Margen bruto",val:tvM>0?`${Math.round(((tvM-tgM)/tvM)*100)}%`:"—",color:balance>=0?VERDE:"#E53935"},
+            {label:"Balance neto (total)",val:fmtMXN(balance),color:balance>=0?VERDE:"#A6182E"},
+            {label:"Balance efectivo (caja)",val:fmtMXN(balanceEfectivo),color:balanceEfectivo>=0?VERDE:"#A6182E"},
+            {label:"Margen bruto",val:tvM>0?`${Math.round(((tvM-tgM)/tvM)*100)}%`:"—",color:balance>=0?VERDE:"#A6182E"},
             {label:"Efectivo pendiente recolección",val:fmtMXN(montoPendiente),color:AMBAR},
             {label:"Créditos por pagar",val:fmtMXN(creditosPendientes.reduce((s,g)=>s+num(g.monto),0)),color:creditosPendientes.length>0?AMBAR:VERDE},
             {label:"Días con venta registrada",val:`${ventas.filter(v=>monthKey(v.fecha)===mk).length} días`,color:AZUL},
             {label:"Ticket promedio diario",val:fmtMXN(promedioVenta),color:AZUL},
           ].map(r=>(
-            <div key={r.label} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"8px 0",borderBottom:"1px solid #F5F5F5"}}>
+            <div key={r.label} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"8px 0",borderBottom:"1px solid #FBF1F3"}}>
               <span style={{fontSize:12,color:GRIS_MED}}>{r.label}</span>
               <span style={{fontSize:13,fontWeight:900,color:r.color}}>{r.val}</span>
             </div>
           ))}
           <div style={{marginTop:12,padding:"10px 12px",background:ROSA_BG,borderRadius:10,fontSize:11,color:GRIS_MED,lineHeight:1.5}}>
-            💡 Exporta el Excel para el detalle completo de gastos, ventas y recolecciones con desglose por categoría.
+            Exporta el Excel para el detalle completo de gastos, ventas y recolecciones con desglose por categoría.
           </div>
         </div>
 
@@ -2909,29 +2922,20 @@ export default function App(){
 function SucursalChips({sucursales,value,onChange}){
   if(!sucursales||sucursales.length===0){
     return(
-      <div style={{background:"#FFEBEE",borderRadius:12,padding:"10px 14px",fontSize:12,color:"#C62828",fontWeight:600,marginBottom:4}}>
-        ⚠️ No hay sucursales configuradas. Pídele a un admin que cree alguna desde el botón "Sucursales" de la pantalla de inicio.
+      <div style={{background:"#FDEEF1",borderRadius:12,padding:"10px 14px",fontSize:12,color:"#A6182E",fontWeight:600,marginBottom:4}}>
+        No hay sucursales configuradas. Pídele a un admin que cree alguna desde el botón "Sucursales" de la pantalla de inicio.
       </div>
     );
   }
   return(
-    <div style={{display:"flex",flexWrap:"wrap",gap:8,marginBottom:4}}>
+    <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:8,marginBottom:4}}>
       {sucursales.map(s=>{
         const sel=value===s.id;
-        const color=s.color||"#E8175D";
         return(
           <button key={s.id} onClick={()=>onChange(s.id)}
-            style={{padding:"10px 14px",borderRadius:14,cursor:"pointer",fontFamily:"inherit",
-              border:`2px solid ${sel?color:"#E0E0E0"}`,
-              background:sel?color:"#F5F5F5",
-              color:sel?"#FFF":"#555",
-              fontSize:13,fontWeight:800,
-              display:"flex",alignItems:"center",gap:6,
-              transform:sel?"scale(1.04)":"scale(1)",
-              transition:"all 0.15s"}}>
-            <span style={{fontSize:16}}>{s.emoji||"📍"}</span>
-            <span>{s.nombre}</span>
-            {empresaDe(s)==="G2"&&<span style={{fontSize:10,fontWeight:700,opacity:0.8}}>· Groventia Group</span>}
+            style={{minHeight:46,padding:"0 12px",borderRadius:12,cursor:"pointer",fontFamily:"inherit",
+              border:`1.5px solid ${sel?ROSA:LINEA2}`,background:sel?ROSA:BLANCO,color:sel?BLANCO:GRIS_DARK,fontSize:13.5,fontWeight:700}}>
+            {s.nombre}{empresaDe(s)==="G2"?" · Group":""}
           </button>
         );
       })}
@@ -3038,7 +3042,7 @@ function AdminSucursalesView({sucursales,setView,sucursalActiva,setSucursalActiv
   return(
     <Screen title="Sucursales" onBack={()=>setView("inicio")}>
       <div style={{...S.infoBox,marginBottom:14}}>
-        ⚙️ Aquí gestionas las sucursales del negocio. Los movimientos (gastos / ventas / recolecciones) están ligados a una sucursal: si desactivas una, sigue apareciendo en reportes pero no en formularios nuevos.
+        Aquí gestionas las sucursales del negocio. Los movimientos (gastos / ventas / recolecciones) están ligados a una sucursal: si desactivas una, sigue apareciendo en reportes pero no en formularios nuevos.
       </div>
 
       {!modo&&(
@@ -3058,7 +3062,7 @@ function AdminSucursalesView({sucursales,setView,sucursalActiva,setSucursalActiv
               <div key={s.id} style={{...S.card,marginBottom:10,opacity:activa?1:0.55,border:`1.5px solid ${(s.color||GRIS_LIGHT)}33`}}>
                 <div style={{display:"flex",alignItems:"center",gap:10}}>
                   <div style={{width:42,height:42,borderRadius:12,background:(s.color||GRIS_LIGHT)+"22",color:s.color||GRIS_MED,display:"flex",alignItems:"center",justifyContent:"center",fontSize:22,flexShrink:0}}>
-                    {s.emoji||"📍"}
+                    {s.emoji||""}
                   </div>
                   <div style={{flex:1,minWidth:0}}>
                     <div style={{fontSize:15,fontWeight:900,color:s.color||GRIS_DARK,display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
@@ -3072,7 +3076,7 @@ function AdminSucursalesView({sucursales,setView,sucursalActiva,setSucursalActiv
                 </div>
                 <div style={{display:"flex",gap:6,marginTop:10,flexWrap:"wrap"}}>
                   <button onClick={()=>empezarEdit(s)}
-                    style={{flex:1,minWidth:90,padding:"8px 0",borderRadius:10,border:"1.5px solid #E0E0E0",background:BLANCO,color:GRIS_MED,fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>
+                    style={{flex:1,minWidth:90,padding:"8px 0",borderRadius:10,border:"1.5px solid #EAC6CE",background:BLANCO,color:GRIS_MED,fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>
                     ✏️ Editar
                   </button>
                   <button onClick={()=>toggleActiva(s)}
@@ -3082,12 +3086,12 @@ function AdminSucursalesView({sucursales,setView,sucursalActiva,setSucursalActiv
                   {totalMov===0&&(
                     confirmDel===s.id
                       ?<button onClick={()=>eliminar(s)}
-                          style={{flex:1,minWidth:90,padding:"8px 0",borderRadius:10,border:"none",background:"#E53935",color:BLANCO,fontSize:12,fontWeight:800,cursor:"pointer",fontFamily:"inherit"}}>
-                          🗑 ¿Borrar?
+                          style={{flex:1,minWidth:90,padding:"8px 0",borderRadius:10,border:"none",background:"#A6182E",color:BLANCO,fontSize:12,fontWeight:800,cursor:"pointer",fontFamily:"inherit"}}>
+                          ¿Borrar?
                         </button>
                       :<button onClick={()=>setConfirmDel(s.id)}
-                          style={{flex:1,minWidth:90,padding:"8px 0",borderRadius:10,border:"1.5px solid #EF9A9A",background:"#FFEBEE",color:"#E53935",fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>
-                          🗑 Eliminar
+                          style={{flex:1,minWidth:90,padding:"8px 0",borderRadius:10,border:"1.5px solid #EAC6CE",background:"#FDEEF1",color:"#A6182E",fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>
+                          Eliminar
                         </button>
                   )}
                 </div>
@@ -3114,8 +3118,8 @@ function AdminSucursalesView({sucursales,setView,sucursalActiva,setSucursalActiv
             {SUC_EMOJIS.map(em=>(
               <button key={em} onClick={()=>setForm(f=>({...f,emoji:em}))}
                 style={{width:42,height:42,borderRadius:10,fontSize:22,cursor:"pointer",fontFamily:"inherit",
-                  border:`2px solid ${form.emoji===em?form.color:"#E0E0E0"}`,
-                  background:form.emoji===em?form.color+"18":"#F5F5F5"}}>
+                  border:`2px solid ${form.emoji===em?form.color:"#EAC6CE"}`,
+                  background:form.emoji===em?form.color+"18":"#FBF1F3"}}>
                 {em}
               </button>
             ))}
@@ -3139,14 +3143,14 @@ function AdminSucursalesView({sucursales,setView,sucursalActiva,setSucursalActiv
           <div style={{display:"flex",gap:8,marginBottom:4}}>
             <button onClick={()=>setForm(f=>({...f,activa:true}))}
               style={{flex:1,padding:"10px 0",borderRadius:12,cursor:"pointer",fontFamily:"inherit",fontWeight:800,fontSize:13,
-                border:`2px solid ${form.activa?VERDE:"#E0E0E0"}`,
+                border:`2px solid ${form.activa?VERDE:"#EAC6CE"}`,
                 background:form.activa?VERDE_BG:GRIS_LIGHT,
                 color:form.activa?VERDE:GRIS_TEXT}}>
-              ✅ Activa
+              Activa
             </button>
             <button onClick={()=>setForm(f=>({...f,activa:false}))}
               style={{flex:1,padding:"10px 0",borderRadius:12,cursor:"pointer",fontFamily:"inherit",fontWeight:800,fontSize:13,
-                border:`2px solid ${!form.activa?AMBAR:"#E0E0E0"}`,
+                border:`2px solid ${!form.activa?AMBAR:"#EAC6CE"}`,
                 background:!form.activa?AMBAR_BG:GRIS_LIGHT,
                 color:!form.activa?AMBAR:GRIS_TEXT}}>
               ⏸ Inactiva
@@ -3166,12 +3170,12 @@ function AdminSucursalesView({sucursales,setView,sucursalActiva,setSucursalActiv
 
           <div style={{display:"flex",gap:8,marginTop:16}}>
             <button onClick={cancelar} disabled={saving}
-              style={{flex:1,padding:"14px 0",borderRadius:13,border:"1.5px solid #E0E0E0",background:GRIS_LIGHT,color:GRIS_MED,fontSize:14,fontWeight:800,cursor:"pointer",fontFamily:"inherit"}}>
+              style={{flex:1,padding:"14px 0",borderRadius:13,border:"1.5px solid #EAC6CE",background:GRIS_LIGHT,color:GRIS_MED,fontSize:14,fontWeight:800,cursor:"pointer",fontFamily:"inherit"}}>
               Cancelar
             </button>
             <button onClick={guardar} disabled={saving||!form.nombre.trim()}
               style={{flex:1,padding:"14px 0",borderRadius:13,border:"none",background:saving?GRIS_MED:form.color,color:BLANCO,fontSize:14,fontWeight:800,cursor:"pointer",fontFamily:"inherit",opacity:!form.nombre.trim()?0.4:1}}>
-              {saving?"⏳ Guardando…":"💾 Guardar"}
+              {saving?"Guardando…":"Guardar"}
             </button>
           </div>
         </div>
@@ -3188,7 +3192,7 @@ function AdminCategoriasView({cats,sucursales,setView,onChange,gastos}){
   const sucActivas=sucursales.filter(s=>s.activa!==false);
   // Estado para crear/editar
   const[modo,setModo]=useState(null); // null | "nueva" | {_dbId, ...} en edición
-  const[form,setForm]=useState({cat_key:"",nombre:"",emoji:"📦",color:"#546E7A",orden:0,activa:true,sucursal_id:null});
+  const[form,setForm]=useState({cat_key:"",nombre:"",emoji:"📦",color:"#6E4A51",orden:0,activa:true,sucursal_id:null});
   const[saving,setSaving]=useState(false);
   const[err,setErr]=useState(null);
   const[confirmDel,setConfirmDel]=useState(null);
@@ -3265,7 +3269,7 @@ function AdminCategoriasView({cats,sucursales,setView,onChange,gastos}){
   return(
     <Screen title="Categorías" onBack={()=>setView("inicio")}>
       <div style={{...S.infoBox,marginBottom:14}}>
-        📂 Las categorías <strong>globales</strong> (🌐) aparecen en todas las sucursales. Una categoría <strong>específica</strong> sólo se ve en la sucursal asignada. Útil si Narvarte vende algo que Balbuena no.
+        Las categorías <strong>globales</strong> aparecen en todas las sucursales. Una categoría <strong>específica</strong> sólo se ve en la sucursal asignada. Útil si Narvarte vende algo que Balbuena no.
       </div>
 
       {!modo&&(
@@ -3278,26 +3282,26 @@ function AdminCategoriasView({cats,sucursales,setView,onChange,gastos}){
           {/* Filtro */}
           <div style={{display:"flex",gap:6,marginBottom:14,overflowX:"auto",paddingBottom:4}}>
             <button onClick={()=>setVerSuc("todas")}
-              style={{padding:"6px 12px",borderRadius:14,border:verSuc==="todas"?"2px solid #E8175D":"1.5px solid #E0E0E0",
-                background:verSuc==="todas"?"#FFF5F8":"#F5F5F5",color:verSuc==="todas"?"#E8175D":"#555",
+              style={{padding:"6px 12px",borderRadius:14,border:verSuc==="todas"?"2px solid #A6182E":"1.5px solid #EAC6CE",
+                background:verSuc==="todas"?"#FDF6F7":"#FBF1F3",color:verSuc==="todas"?"#A6182E":"#6E4A51",
                 fontSize:12,fontWeight:800,cursor:"pointer",fontFamily:"inherit",flexShrink:0,whiteSpace:"nowrap"}}>
               Todas ({cats.length})
             </button>
             <button onClick={()=>setVerSuc("globales")}
-              style={{padding:"6px 12px",borderRadius:14,border:verSuc==="globales"?"2px solid #E8175D":"1.5px solid #E0E0E0",
-                background:verSuc==="globales"?"#FFF5F8":"#F5F5F5",color:verSuc==="globales"?"#E8175D":"#555",
+              style={{padding:"6px 12px",borderRadius:14,border:verSuc==="globales"?"2px solid #A6182E":"1.5px solid #EAC6CE",
+                background:verSuc==="globales"?"#FDF6F7":"#FBF1F3",color:verSuc==="globales"?"#A6182E":"#6E4A51",
                 fontSize:12,fontWeight:800,cursor:"pointer",fontFamily:"inherit",flexShrink:0,whiteSpace:"nowrap"}}>
-              🌐 Globales ({cats.filter(c=>c.sucursal_id==null).length})
+              Globales ({cats.filter(c=>c.sucursal_id==null).length})
             </button>
             {sucActivas.map(s=>{
               const n=cats.filter(c=>c.sucursal_id===s.id).length;
               return(
                 <button key={s.id} onClick={()=>setVerSuc(s.id)}
-                  style={{padding:"6px 12px",borderRadius:14,border:verSuc===s.id?`2px solid ${s.color}`:"1.5px solid #E0E0E0",
-                    background:verSuc===s.id?s.color+"18":"#F5F5F5",color:verSuc===s.id?s.color:"#555",
+                  style={{padding:"6px 12px",borderRadius:14,border:verSuc===s.id?`2px solid ${s.color}`:"1.5px solid #EAC6CE",
+                    background:verSuc===s.id?s.color+"18":"#FBF1F3",color:verSuc===s.id?s.color:"#6E4A51",
                     fontSize:12,fontWeight:800,cursor:"pointer",fontFamily:"inherit",flexShrink:0,whiteSpace:"nowrap",
                     display:"flex",alignItems:"center",gap:4}}>
-                  <span>{s.emoji||"📍"}</span><span>{s.nombre} ({n})</span>
+                  <span>{s.emoji||""}</span><span>{s.nombre} ({n})</span>
                 </button>
               );
             })}
@@ -3319,7 +3323,7 @@ function AdminCategoriasView({cats,sucursales,setView,onChange,gastos}){
                       {!activa&&<span style={{fontSize:9,background:GRIS_LIGHT,color:GRIS_TEXT,borderRadius:6,padding:"1px 6px",fontWeight:700}}>INACTIVA</span>}
                       {sucObj
                         ?<span style={{fontSize:9,background:sucObj.color+"22",color:sucObj.color,borderRadius:6,padding:"1px 6px",fontWeight:700}}>{sucObj.emoji} {sucObj.nombre}</span>
-                        :<span style={{fontSize:9,background:"#E3F2FD",color:AZUL,borderRadius:6,padding:"1px 6px",fontWeight:700}}>🌐 Global</span>}
+                        :<span style={{fontSize:9,background:"#FDEEF1",color:AZUL,borderRadius:6,padding:"1px 6px",fontWeight:700}}>Global</span>}
                     </div>
                     <div style={{fontSize:11,color:GRIS_TEXT,marginTop:2}}>
                       Clave: <code style={{background:GRIS_LIGHT,padding:"1px 5px",borderRadius:4,fontSize:10}}>{c.id}</code> · {usos} gasto{usos!==1?"s":""}
@@ -3328,7 +3332,7 @@ function AdminCategoriasView({cats,sucursales,setView,onChange,gastos}){
                 </div>
                 <div style={{display:"flex",gap:6,marginTop:10,flexWrap:"wrap"}}>
                   <button onClick={()=>empezarEdit(c)}
-                    style={{flex:1,minWidth:90,padding:"8px 0",borderRadius:10,border:"1.5px solid #E0E0E0",background:BLANCO,color:GRIS_MED,fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>
+                    style={{flex:1,minWidth:90,padding:"8px 0",borderRadius:10,border:"1.5px solid #EAC6CE",background:BLANCO,color:GRIS_MED,fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>
                     ✏️ Editar
                   </button>
                   <button onClick={()=>toggleActiva(c)}
@@ -3338,12 +3342,12 @@ function AdminCategoriasView({cats,sucursales,setView,onChange,gastos}){
                   {usos===0&&(
                     confirmDel===c._dbId
                       ?<button onClick={()=>eliminar(c)}
-                          style={{flex:1,minWidth:90,padding:"8px 0",borderRadius:10,border:"none",background:"#E53935",color:BLANCO,fontSize:12,fontWeight:800,cursor:"pointer",fontFamily:"inherit"}}>
-                          🗑 ¿Borrar?
+                          style={{flex:1,minWidth:90,padding:"8px 0",borderRadius:10,border:"none",background:"#A6182E",color:BLANCO,fontSize:12,fontWeight:800,cursor:"pointer",fontFamily:"inherit"}}>
+                          ¿Borrar?
                         </button>
                       :<button onClick={()=>setConfirmDel(c._dbId)}
-                          style={{flex:1,minWidth:90,padding:"8px 0",borderRadius:10,border:"1.5px solid #EF9A9A",background:"#FFEBEE",color:"#E53935",fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>
-                          🗑 Eliminar
+                          style={{flex:1,minWidth:90,padding:"8px 0",borderRadius:10,border:"1.5px solid #EAC6CE",background:"#FDEEF1",color:"#A6182E",fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>
+                          Eliminar
                         </button>
                   )}
                 </div>
@@ -3380,17 +3384,17 @@ function AdminCategoriasView({cats,sucursales,setView,onChange,gastos}){
           <div style={{display:"flex",flexWrap:"wrap",gap:6,marginBottom:4}}>
             <button onClick={()=>setForm(f=>({...f,sucursal_id:null}))}
               style={{padding:"8px 14px",borderRadius:14,cursor:"pointer",fontFamily:"inherit",fontSize:13,fontWeight:800,
-                border:form.sucursal_id==null?"2px solid #E8175D":"1.5px solid #E0E0E0",
-                background:form.sucursal_id==null?"#FFF5F8":"#F5F5F5",
-                color:form.sucursal_id==null?"#E8175D":"#555"}}>
-              🌐 Todas (global)
+                border:form.sucursal_id==null?"2px solid #A6182E":"1.5px solid #EAC6CE",
+                background:form.sucursal_id==null?"#FDF6F7":"#FBF1F3",
+                color:form.sucursal_id==null?"#A6182E":"#6E4A51"}}>
+              Todas (global)
             </button>
             {sucActivas.map(s=>(
               <button key={s.id} onClick={()=>setForm(f=>({...f,sucursal_id:s.id}))}
                 style={{padding:"8px 14px",borderRadius:14,cursor:"pointer",fontFamily:"inherit",fontSize:13,fontWeight:800,
-                  border:form.sucursal_id===s.id?`2px solid ${s.color}`:"1.5px solid #E0E0E0",
-                  background:form.sucursal_id===s.id?s.color+"18":"#F5F5F5",
-                  color:form.sucursal_id===s.id?s.color:"#555",
+                  border:form.sucursal_id===s.id?`2px solid ${s.color}`:"1.5px solid #EAC6CE",
+                  background:form.sucursal_id===s.id?s.color+"18":"#FBF1F3",
+                  color:form.sucursal_id===s.id?s.color:"#6E4A51",
                   display:"flex",alignItems:"center",gap:4}}>
                 <span>{s.emoji}</span><span>Solo {s.nombre}</span>
               </button>
@@ -3427,14 +3431,14 @@ function AdminCategoriasView({cats,sucursales,setView,onChange,gastos}){
           <div style={{display:"flex",gap:8,marginBottom:4}}>
             <button onClick={()=>setForm(f=>({...f,activa:true}))}
               style={{flex:1,padding:"10px 0",borderRadius:12,cursor:"pointer",fontFamily:"inherit",fontWeight:800,fontSize:13,
-                border:`2px solid ${form.activa?VERDE:"#E0E0E0"}`,
+                border:`2px solid ${form.activa?VERDE:"#EAC6CE"}`,
                 background:form.activa?VERDE_BG:GRIS_LIGHT,
                 color:form.activa?VERDE:GRIS_TEXT}}>
-              ✅ Activa
+              Activa
             </button>
             <button onClick={()=>setForm(f=>({...f,activa:false}))}
               style={{flex:1,padding:"10px 0",borderRadius:12,cursor:"pointer",fontFamily:"inherit",fontWeight:800,fontSize:13,
-                border:`2px solid ${!form.activa?AMBAR:"#E0E0E0"}`,
+                border:`2px solid ${!form.activa?AMBAR:"#EAC6CE"}`,
                 background:!form.activa?AMBAR_BG:GRIS_LIGHT,
                 color:!form.activa?AMBAR:GRIS_TEXT}}>
               ⏸ Inactiva
@@ -3454,12 +3458,12 @@ function AdminCategoriasView({cats,sucursales,setView,onChange,gastos}){
 
           <div style={{display:"flex",gap:8,marginTop:16}}>
             <button onClick={cancelar} disabled={saving}
-              style={{flex:1,padding:"14px 0",borderRadius:13,border:"1.5px solid #E0E0E0",background:GRIS_LIGHT,color:GRIS_MED,fontSize:14,fontWeight:800,cursor:"pointer",fontFamily:"inherit"}}>
+              style={{flex:1,padding:"14px 0",borderRadius:13,border:"1.5px solid #EAC6CE",background:GRIS_LIGHT,color:GRIS_MED,fontSize:14,fontWeight:800,cursor:"pointer",fontFamily:"inherit"}}>
               Cancelar
             </button>
             <button onClick={guardar} disabled={saving||!form.nombre.trim()}
               style={{flex:1,padding:"14px 0",borderRadius:13,border:"none",background:saving?GRIS_MED:form.color,color:BLANCO,fontSize:14,fontWeight:800,cursor:"pointer",fontFamily:"inherit",opacity:!form.nombre.trim()?0.4:1}}>
-              {saving?"⏳ Guardando…":"💾 Guardar"}
+              {saving?"Guardando…":"Guardar"}
             </button>
           </div>
         </div>
@@ -3468,7 +3472,9 @@ function AdminCategoriasView({cats,sucursales,setView,onChange,gastos}){
   );
 }
 
-function RecoleccionView({rForm,setRForm,ventas,recolecciones,recoleccionesF,sucursales,sucActivas,sucursalActiva,setView,setSelRec,setSelVentaDia,fetchV,usuarioActual,saveRecoleccion,rSaved,error,sucName,sucEmoji,sucColor}){
+function RecoleccionView({rForm,setRForm,ventas,recolecciones,recoleccionesF,sucursales,sucActivas,sucursalActiva,setView,setSelRec,setSelVentaDia,fetchV,usuarioActual,saveRecoleccion,rSaved,error,sucName,sucEmoji,sucColor,onAprobadas}){
+  const[verAnteriores,setVerAnteriores]=useState(false);
+  const[aprobando,setAprobando]=useState(false);
   // Sucursal del formulario manda. Si no hay, requerimos al usuario que elija.
   const sucForm=rForm.sucursal_id;
   // Ventas y recolecciones de la sucursal del form:
@@ -3480,27 +3486,27 @@ function RecoleccionView({rForm,setRForm,ventas,recolecciones,recoleccionesF,suc
 
   return(
     <Screen title="Recolección de Efectivo" onBack={()=>setView("inicio")}>
-      <FL>📍 Sucursal a recolectar *</FL>
+      <FL>Sucursal a recolectar *</FL>
       <SucursalChips sucursales={sucActivas} value={rForm.sucursal_id}
         onChange={(id)=>setRForm(f=>({...f,sucursal_id:id,selDias:[]}))}/>
 
       {!sucForm?(
-        <div style={{...S.infoBox,marginTop:14}}>👆 Elige la sucursal cuyo efectivo vas a recolectar. Cada sucursal lleva su efectivo por separado.</div>
+        <div style={{...S.infoBox,marginTop:14}}>Elige la sucursal cuyo efectivo vas a recolectar. Cada sucursal lleva su efectivo por separado.</div>
       ):(
         <>
-          <div style={{background:`linear-gradient(135deg,${VERDE},#1B5E20)`,borderRadius:18,padding:"20px",color:BLANCO,marginTop:16,marginBottom:20,boxShadow:"0 6px 20px rgba(46,125,50,0.25)"}}>
+          <div style={{background:`linear-gradient(135deg,${VERDE},#672626)`,borderRadius:18,padding:"20px",color:BLANCO,marginTop:16,marginBottom:20,boxShadow:"0 6px 20px rgba(46,125,50,0.25)"}}>
             <div style={{fontSize:12,color:"rgba(255,255,255,0.7)"}}>Efectivo pendiente en {sucEmoji(sucForm)} {sucName(sucForm)}</div>
             <div style={{fontSize:38,fontWeight:900,letterSpacing:-1.5}}>{fmtMXN(montoPendienteSuc)}</div>
             <div style={{fontSize:12,color:"rgba(255,255,255,0.65)",marginTop:4}}>{diasPendientesSuc.length} días sin recolectar</div>
           </div>
 
-          {diasPendientesSuc.length===0?<Empty>✅ Todo recolectado en {sucName(sucForm)}</Empty>:(
+          {diasPendientesSuc.length===0?<Empty>Todo recolectado en {sucName(sucForm)}</Empty>:(
             <>
               <ST>Selecciona días a recolectar</ST>
               <EditableVentasDias diasPendientes={diasPendientesSuc} ventas={ventasSuc} rForm={rForm} setRForm={setRForm} setSelVentaDia={setSelVentaDia} setView={setView} onVentaUpdated={fetchV} sucursalId={sucForm}/>
 
               {rForm.selDias.length>0&&(
-                <div style={{background:VERDE_BG,borderRadius:12,padding:"14px 16px",marginTop:4,border:"1px solid #A5D6A7",marginBottom:4}}>
+                <div style={{background:VERDE_BG,borderRadius:12,padding:"14px 16px",marginTop:4,border:"1px solid #EAC6CE",marginBottom:4}}>
                   <div style={{fontSize:12,color:VERDE,fontWeight:700}}>Total a recolectar</div>
                   <div style={{fontSize:28,fontWeight:900,color:VERDE}}>{fmtMXN(rForm.selDias.reduce((s,d)=>{const v=ventasSuc.find(v=>v.fecha===d);return s+efectivoEsperado(v);},0))}</div>
                 </div>
@@ -3510,9 +3516,9 @@ function RecoleccionView({rForm,setRForm,ventas,recolecciones,recoleccionesF,suc
               <input type="date" style={S.input} value={rForm.fecha_recoleccion} onChange={e=>setRForm(f=>({...f,fecha_recoleccion:e.target.value}))}/>
               <FL>¿Quién recolecta? *</FL>
               {usuarioActual==="Apolo"
-                ?<div style={{background:"#FFF8E1",borderRadius:12,padding:"12px 14px",border:"2px solid #FFD700",marginBottom:4}}>
-                   <div style={{fontSize:13,fontWeight:800,color:"#E65100"}}>🧑 Apolo</div>
-                   <div style={{fontSize:11,color:"#795548",marginTop:2}}>Recolección pendiente de aprobación por José Luis</div>
+                ?<div style={{background:"#FDEEF1",borderRadius:12,padding:"12px 14px",border:"2px solid #EAC6CE",marginBottom:4}}>
+                   <div style={{fontSize:13,fontWeight:800,color:"#A6182E"}}>Apolo</div>
+                   <div style={{fontSize:11,color:"#6E4A51",marginTop:2}}>Recolección pendiente de aprobación por José Luis</div>
                  </div>
                 :<div style={S.chipRow}>{["José Luis","Jefeson","Apolo"].map(o=><Chip key={o} active={rForm.quien===o} color={VERDE} onClick={()=>setRForm(f=>({...f,quien:o}))}>{o}</Chip>)}</div>
               }
@@ -3524,19 +3530,19 @@ function RecoleccionView({rForm,setRForm,ventas,recolecciones,recoleccionesF,suc
                 const faltante=montoFisico!=null?Math.max(0,montoDeclarado-montoFisico):0;
                 const sobra=montoFisico!=null?Math.max(0,montoFisico-montoDeclarado):0;
                 return(
-                  <div style={{background:BLANCO,borderRadius:14,padding:"14px",marginTop:12,border:"1.5px solid #E0E0E0"}}>
+                  <div style={{background:BLANCO,borderRadius:14,padding:"14px",marginTop:12,border:"1.5px solid #EAC6CE"}}>
                     <div style={{fontSize:12,fontWeight:800,color:GRIS_MED,marginBottom:10,textTransform:"uppercase",letterSpacing:0.6}}>
-                      💵 Cuadre de efectivo
+                      Cuadre de efectivo
                     </div>
                     <div style={{display:"flex",justifyContent:"space-between",marginBottom:10}}>
                       <div style={{textAlign:"center",flex:1}}>
                         <div style={{fontSize:10,color:GRIS_TEXT,fontWeight:700,marginBottom:3}}>DECLARADO</div>
                         <div style={{fontSize:20,fontWeight:900,color:VERDE}}>{fmtMXN(montoDeclarado)}</div>
                       </div>
-                      <div style={{display:"flex",alignItems:"center",fontSize:18,color:"#CCC"}}>≠</div>
+                      <div style={{display:"flex",alignItems:"center",fontSize:18,color:"#C58E99"}}>≠</div>
                       <div style={{textAlign:"center",flex:1}}>
                         <div style={{fontSize:10,color:GRIS_TEXT,fontWeight:700,marginBottom:3}}>FÍSICO</div>
-                        <div style={{fontSize:20,fontWeight:900,color:montoFisico!=null?(faltante>0?"#E53935":sobra>0?AMBAR:VERDE):GRIS_TEXT}}>
+                        <div style={{fontSize:20,fontWeight:900,color:montoFisico!=null?(faltante>0?"#A6182E":sobra>0?AMBAR:VERDE):GRIS_TEXT}}>
                           {montoFisico!=null?fmtMXN(montoFisico):"—"}
                         </div>
                       </div>
@@ -3550,26 +3556,26 @@ function RecoleccionView({rForm,setRForm,ventas,recolecciones,recoleccionesF,suc
                         onChange={e=>setRForm(f=>({...f,monto_fisico:e.target.value}))}/>
                     </div>
                     {faltante>0&&(
-                      <div style={{background:"#FFEBEE",borderRadius:10,padding:"12px 14px",border:"1.5px solid #EF9A9A"}}>
+                      <div style={{background:"#FDEEF1",borderRadius:10,padding:"12px 14px",border:"1.5px solid #EAC6CE"}}>
                         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
-                          <span style={{fontSize:13,fontWeight:800,color:"#E53935"}}>🔴 Faltante</span>
-                          <span style={{fontSize:20,fontWeight:900,color:"#E53935"}}>{fmtMXN(faltante)}</span>
+                          <span style={{fontSize:13,fontWeight:800,color:"#A6182E"}}>Faltante</span>
+                          <span style={{fontSize:20,fontWeight:900,color:"#A6182E"}}>{fmtMXN(faltante)}</span>
                         </div>
-                        <div style={{fontSize:11,color:"#C62828",marginBottom:8}}>¿Quién tiene el faltante?</div>
+                        <div style={{fontSize:11,color:"#A6182E",marginBottom:8}}>¿Quién tiene el faltante?</div>
                         <div style={{display:"flex",flexWrap:"wrap",gap:6}}>
                           {EQUIPO.map(p=>(
                             <button key={p} onClick={()=>setRForm(f=>({...f,quien_faltante:p}))}
                               style={{padding:"6px 12px",borderRadius:16,border:"none",
-                                background:rForm.quien_faltante===p?"#E53935":"#FFCDD2",
-                                color:rForm.quien_faltante===p?BLANCO:"#C62828",
+                                background:rForm.quien_faltante===p?"#A6182E":"#EAC6CE",
+                                color:rForm.quien_faltante===p?BLANCO:"#A6182E",
                                 fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>
                               {p}
                             </button>
                           ))}
                         </div>
                         {rForm.quien_faltante&&(
-                          <div style={{marginTop:8,fontSize:12,color:"#C62828",fontWeight:600}}>
-                            📋 Se registrará deuda de {fmtMXN(faltante)} a cargo de {rForm.quien_faltante}
+                          <div style={{marginTop:8,fontSize:12,color:"#A6182E",fontWeight:600}}>
+                            Se registrará deuda de {fmtMXN(faltante)} a cargo de {rForm.quien_faltante}
                           </div>
                         )}
                       </div>
@@ -3577,15 +3583,15 @@ function RecoleccionView({rForm,setRForm,ventas,recolecciones,recoleccionesF,suc
                     {sobra>0&&(
                       <div style={{background:AMBAR_BG,borderRadius:10,padding:"10px 14px",border:`1.5px solid ${AMBAR}`}}>
                         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
-                          <span style={{fontSize:13,fontWeight:800,color:AMBAR}}>⚠️ Sobrante</span>
+                          <span style={{fontSize:13,fontWeight:800,color:AMBAR}}>Sobrante</span>
                           <span style={{fontSize:18,fontWeight:900,color:AMBAR}}>{fmtMXN(sobra)}</span>
                         </div>
                         <div style={{fontSize:11,color:AMBAR,marginTop:4}}>Hay más efectivo del declarado — anota en la nota.</div>
                       </div>
                     )}
                     {montoFisico!=null&&faltante===0&&sobra===0&&(
-                      <div style={{background:VERDE_BG,borderRadius:10,padding:"10px 14px",border:"1.5px solid #A5D6A7",textAlign:"center"}}>
-                        <span style={{fontSize:13,fontWeight:800,color:VERDE}}>✅ Cuadre perfecto</span>
+                      <div style={{background:VERDE_BG,borderRadius:10,padding:"10px 14px",border:"1.5px solid #EAC6CE",textAlign:"center"}}>
+                        <span style={{fontSize:13,fontWeight:800,color:VERDE}}>Cuadre perfecto</span>
                       </div>
                     )}
                   </div>
@@ -3602,7 +3608,7 @@ function RecoleccionView({rForm,setRForm,ventas,recolecciones,recoleccionesF,suc
                 return(
                   <button onClick={saveRecoleccion} disabled={blocked}
                     style={{...S.btnPri,opacity:blocked?0.5:1,background:rSaved?VERDE:ROSA,cursor:blocked?"not-allowed":"pointer"}}>
-                    {rSaved?"✅ ¡Recolectado!":noDias?"Selecciona al menos un día":noQuien?"Selecciona quién recolecta":"💰 Confirmar Recolección"}
+                    {rSaved?"¡Recolectado!":noDias?"Selecciona al menos un día":noQuien?"Selecciona quién recolecta":"Confirmar Recolección"}
                   </button>
                 );
               })()}
@@ -3619,48 +3625,88 @@ function RecoleccionView({rForm,setRForm,ventas,recolecciones,recoleccionesF,suc
             const totalFaltantes=recoleccionesF.reduce((s,r)=>s+num(r.faltante),0);
             return(
               <div style={{display:"flex",gap:8,marginBottom:12,flexWrap:"wrap"}}>
-                <div style={{flex:1,minWidth:120,background:VERDE_BG,borderRadius:14,padding:"12px",border:"1.5px solid #A5D6A7",textAlign:"center"}}>
+                <div style={{flex:1,minWidth:120,background:VERDE_BG,borderRadius:14,padding:"12px",border:"1.5px solid #EAC6CE",textAlign:"center"}}>
                   <div style={{fontSize:10,color:VERDE,fontWeight:700}}>Total recolectado</div>
                   <div style={{fontSize:18,fontWeight:900,color:VERDE}}>{fmtMXN(recoleccionesF.reduce((s,r)=>s+num(r.monto_fisico??r.monto_total),0))}</div>
                 </div>
-                <div style={{flex:1,minWidth:120,background:AZUL_BG,borderRadius:14,padding:"12px",border:"1.5px solid #90CAF9",textAlign:"center"}}>
+                <div style={{flex:1,minWidth:120,background:AZUL_BG,borderRadius:14,padding:"12px",border:"1.5px solid #EAC6CE",textAlign:"center"}}>
                   <div style={{fontSize:10,color:AZUL,fontWeight:700}}>Recolecciones</div>
                   <div style={{fontSize:18,fontWeight:900,color:AZUL}}>{recoleccionesF.length}</div>
                 </div>
                 {totalFaltantes>0&&(
-                  <div style={{flex:1,minWidth:120,background:"#FFEBEE",borderRadius:14,padding:"12px",border:"1.5px solid #EF9A9A",textAlign:"center"}}>
-                    <div style={{fontSize:10,color:"#E53935",fontWeight:700}}>Faltantes</div>
-                    <div style={{fontSize:18,fontWeight:900,color:"#E53935"}}>{fmtMXN(totalFaltantes)}</div>
+                  <div style={{flex:1,minWidth:120,background:"#FDEEF1",borderRadius:14,padding:"12px",border:"1.5px solid #EAC6CE",textAlign:"center"}}>
+                    <div style={{fontSize:10,color:"#A6182E",fontWeight:700}}>Faltantes</div>
+                    <div style={{fontSize:18,fontWeight:900,color:"#A6182E"}}>{fmtMXN(totalFaltantes)}</div>
                   </div>
                 )}
               </div>
             );
           })()}
-          {recoleccionesF.map(r=>{
+          {(()=>{
+            if(!PUEDE_VER_NUMEROS.includes(usuarioActual))return null;
+            const pend=recoleccionesF.filter(r=>r.quien==="Apolo"&&!r.aprobada);
+            if(pend.length===0)return null;
+            const cuadran=pend.filter(r=>!(num(r.faltante)>0));
+            const conFalt=pend.length-cuadran.length;
+            return(
+              <div style={{background:BLANCO,border:`1px solid ${LINEA}`,borderRadius:18,padding:"16px 18px",marginBottom:12,display:"flex",alignItems:"center",justifyContent:"space-between",gap:12}}>
+                <div>
+                  <div style={{fontSize:12.5,fontWeight:600,color:GRIS_MED}}>Entregado por Apolo, por aprobar</div>
+                  <div style={{fontFamily:LILITA,fontSize:30,lineHeight:1.15,color:ROSA_DARK}}>{fmtMXN(pend.reduce((s,r)=>s+num(r.monto_fisico??r.monto_total),0))}</div>
+                  <div style={{fontSize:12.5,color:GRIS_MED}}>{cuadran.length} cuadra{cuadran.length!==1?"n":""}{conFalt>0?` · ${conFalt} con faltante`:""}</div>
+                </div>
+                {cuadran.length>0&&(
+                  <button disabled={aprobando} onClick={async()=>{
+                    if(!window.confirm(`¿Aprobar ${cuadran.length} recolecci${cuadran.length!==1?"ones":"ón"} que cuadra${cuadran.length!==1?"n":""}? Las que traen faltante se quedan para revisarlas una por una.`))return;
+                    setAprobando(true);
+                    for(const r of cuadran){
+                      await sb.from("recolecciones").update({aprobada:true,aprobada_por:usuarioActual,nota:(r.nota||"")+(r.nota?"\n":"")+"Aprobada por "+usuarioActual+" el "+todayISO()}).eq("id",r.id);
+                    }
+                    if(onAprobadas)await onAprobadas();
+                    setAprobando(false);
+                  }}
+                    style={{background:ROSA,color:BLANCO,border:"none",borderRadius:12,padding:"0 16px",minHeight:50,fontSize:14,fontWeight:700,cursor:"pointer",fontFamily:"inherit",opacity:aprobando?0.6:1,flexShrink:0}}>
+                    {aprobando?"Aprobando…":`Aprobar ${cuadran.length===pend.length?"todas":"las "+cuadran.length}`}
+                  </button>
+                )}
+              </div>
+            );
+          })()}
+          {(()=>{
+            const mesAct=monthKey(todayISO());
+            const viejas=recoleccionesF.filter(r=>monthKey(r.fecha_recoleccion)!==mesAct&&!(r.quien==="Apolo"&&!r.aprobada)).length;
+            return viejas>0?(
+              <button onClick={()=>setVerAnteriores(v=>!v)}
+                style={{width:"100%",minHeight:44,marginBottom:10,background:BLANCO,border:`1px solid ${LINEA2}`,borderRadius:12,fontSize:13,fontWeight:700,color:ROSA,cursor:"pointer",fontFamily:"inherit"}}>
+                {verAnteriores?"Ver solo este mes":`Ver meses anteriores (${viejas})`}
+              </button>
+            ):null;
+          })()}
+          {recoleccionesF.filter(r=>verAnteriores||monthKey(r.fecha_recoleccion)===monthKey(todayISO())||(r.quien==="Apolo"&&!r.aprobada)).map(r=>{
             const pendAprobacion=r.quien==="Apolo"&&!r.aprobada;
             const mostrarSuc=sucursalActiva==null;
             return(
             <button key={r.id} onClick={()=>{setSelRec(r);setView("detalle-recoleccion");}}
               style={{...S.card,display:"flex",alignItems:"center",gap:12,width:"100%",
-                border:pendAprobacion?"2px solid #FFD700":r.faltante>0?"1.5px solid #EF9A9A":"1.5px solid transparent",
-                background:pendAprobacion?"#FFFDE7":BLANCO,
+                border:pendAprobacion?"2px solid #EAC6CE":r.faltante>0?"1.5px solid #EAC6CE":"1.5px solid transparent",
+                background:pendAprobacion?"#FDEEF1":BLANCO,
                 cursor:"pointer",fontFamily:"inherit",textAlign:"left",marginBottom:8}}>
-              <div style={{...S.catEmoji,background:pendAprobacion?"#FFF8E1":r.faltante>0?"#FFEBEE":VERDE_BG,color:pendAprobacion?"#E65100":r.faltante>0?"#E53935":VERDE}}>
-                {pendAprobacion?"⏳":r.faltante>0?"⚠️":"💰"}
+              <div style={{...S.catEmoji,background:pendAprobacion?"#FDEEF1":r.faltante>0?"#FDEEF1":VERDE_BG,color:pendAprobacion?"#A6182E":r.faltante>0?"#A6182E":VERDE}}>
+                {pendAprobacion?"…":r.faltante>0?"!":"✓"}
               </div>
               <div style={{flex:1}}>
                 <div style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
-                  <div style={{fontWeight:700,fontSize:14}}>{r.fecha_recoleccion}</div>
+                  <div style={{fontWeight:700,fontSize:14}}>{fmtDia(r.fecha_recoleccion)}</div>
                   {mostrarSuc&&r.sucursal_id&&<span style={{fontSize:10,background:sucColor(r.sucursal_id)+"18",color:sucColor(r.sucursal_id),borderRadius:6,padding:"1px 6px",fontWeight:700}}>{sucEmoji(r.sucursal_id)} {sucName(r.sucursal_id)}</span>}
                 </div>
                 <div style={{fontSize:11,color:GRIS_TEXT,marginTop:2}}>{r.quien||"—"} · {(r.fechas_cubiertas||[]).length} días</div>
-                {pendAprobacion&&<div style={{fontSize:11,color:"#E65100",fontWeight:700,marginTop:2}}>⏳ Pendiente aprobación de José Luis</div>}
-                {r.faltante>0&&<div style={{fontSize:11,color:"#E53935",fontWeight:700,marginTop:2}}>🔴 Faltante: {fmtMXN(r.faltante)}{r.quien_faltante?` · ${r.quien_faltante}`:""}</div>}
-                {r.nota&&<div style={{fontSize:11,color:"#C0C0C0",fontStyle:"italic",marginTop:2}}>{r.nota}</div>}
+                {pendAprobacion&&<div style={{fontSize:11,color:"#A6182E",fontWeight:700,marginTop:2}}>Pendiente aprobación de José Luis</div>}
+                {r.faltante>0&&<div style={{fontSize:11,color:"#A6182E",fontWeight:700,marginTop:2}}>Faltante: {fmtMXN(r.faltante)}{r.quien_faltante?` · ${r.quien_faltante}`:""}</div>}
+                {r.nota&&<div style={{fontSize:11,color:"#8F6A71",fontStyle:"italic",marginTop:2}}>{r.nota}</div>}
               </div>
               <div style={{display:"flex",alignItems:"center",gap:6}}>
-                <div style={{fontWeight:900,color:pendAprobacion?"#E65100":r.faltante>0?"#E53935":VERDE,fontSize:15}}>{fmtMXN(num(r.monto_fisico??r.monto_total))}</div>
-                <span style={{color:"#CCC",fontSize:18}}>›</span>
+                <div style={{fontWeight:900,color:pendAprobacion?"#A6182E":r.faltante>0?"#A6182E":VERDE,fontSize:15}}>{fmtMXN(num(r.monto_fisico??r.monto_total))}</div>
+                <span style={{color:"#C58E99",fontSize:18}}>›</span>
               </div>
             </button>
           );})}
@@ -3680,8 +3726,8 @@ function TarjetaCreditoBox({t,fecha,onConfig}){
   return(
     <div style={{background:AZUL_BG,border:`1.5px solid ${AZUL}55`,borderRadius:14,padding:"12px 14px",marginTop:14}}>
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
-        <div style={{fontSize:13,fontWeight:900,color:AZUL}}>💳 {t.label} — crédito automático</div>
-        {onConfig&&<button onClick={onConfig} style={{background:"none",border:"none",cursor:"pointer",fontSize:11,fontWeight:800,color:AZUL,fontFamily:"inherit"}}>⚙️ Ajustar</button>}
+        <div style={{fontSize:13,fontWeight:900,color:AZUL}}>{t.label} — crédito automático</div>
+        {onConfig&&<button onClick={onConfig} style={{background:"none",border:"none",cursor:"pointer",fontSize:11,fontWeight:800,color:AZUL,fontFamily:"inherit"}}>Ajustar</button>}
       </div>
       <div style={{display:"flex",gap:8}}>
         {[
@@ -3713,11 +3759,11 @@ function AdminTarjetasView({tarjetas,semanal,onSave,setView}){
   };
   const hoy=todayISO();
   return(
-    <Screen title="💳 Pagos y tarjetas" onBack={()=>setView("inicio")}>
+    <Screen title="Pagos y tarjetas" onBack={()=>setView("inicio")}>
       {/* ── Pago semanal al proveedor de fresa ── */}
       <div style={{background:BLANCO,borderRadius:16,padding:14,marginBottom:18,
         boxShadow:"0 2px 10px rgba(0,0,0,0.06)",borderLeft:`5px solid ${ROSA}`}}>
-        <div style={{fontSize:14,fontWeight:900,color:GRIS_DARK}}>🍓 Pago semanal al proveedor</div>
+        <div style={{fontSize:14,fontWeight:900,color:GRIS_DARK}}>Pago semanal al proveedor</div>
         <div style={{fontSize:11,color:GRIS_TEXT,marginTop:4,lineHeight:1.45}}>
           Día en que le pagas la fresa cada semana. Las compras se marcan solas para el siguiente.
         </div>
@@ -3739,7 +3785,7 @@ function AdminTarjetasView({tarjetas,semanal,onSave,setView}){
         const vence=vencimientoTarjeta(hoy,t);
         return(
           <div key={t.key} style={{background:BLANCO,borderRadius:16,padding:14,marginTop:14,
-            boxShadow:"0 2px 10px rgba(0,0,0,0.06)",borderLeft:`5px solid ${t.color||AZUL}`}}>
+            boxShadow:"0 2px 10px rgba(0,0,0,0.06)",borderLeft:`5px solid ${ROSA_DARK}`}}>
             <input style={{...S.input,fontWeight:800}} value={t.label} onChange={e=>set(i,{label:e.target.value})}/>
 
             <FL>Perfil de la tarjeta</FL>
@@ -3772,7 +3818,7 @@ function AdminTarjetasView({tarjetas,semanal,onSave,setView}){
         );
       })}
       <button onClick={guardar} style={{...S.btnPri,background:ok?VERDE:ROSA}}>
-        {ok?"✅ Guardado":"Guardar configuración"}
+        {ok?"Guardado":"Guardar configuración"}
       </button>
       <div style={{fontSize:11,color:GRIS_TEXT,marginTop:14,lineHeight:1.6}}>
         <strong>Referencia Amex México:</strong><br/>
@@ -3924,12 +3970,12 @@ function InversionistasView({sucursalesRaw,ventasRaw,usuarioActual,setView}){
         <div style={{fontSize:12,color:GRIS_TEXT,marginTop:2}}>{sub}</div>
       </div>
       <div style={{fontWeight:900,fontSize:15,color:GRIS_DARK}}>{fmtMXN(monto)}</div>
-      <button onClick={onDelete} aria-label="Eliminar" style={{background:"none",border:"none",color:"#BBB",fontSize:18,cursor:"pointer",padding:6}}>✕</button>
+      <button onClick={onDelete} aria-label="Eliminar" style={{background:"none",border:"none",color:"#C58E99",fontSize:18,cursor:"pointer",padding:6}}>✕</button>
     </div>
   );
 
   return(
-    <Screen title="🤝 Inversionistas" onBack={()=>setView("inicio")}>
+    <Screen title="Inversionistas" onBack={()=>setView("inicio")}>
       <div style={{...S.chipRow,marginBottom:6}}>
         {[["resumen","Resumen"],["inversiones","Invertido"],["abonos","Abonos"],["parrot","Venta Parrot"]].map(([k,l])=>
           <Chip key={k} active={tab===k} color={GRIS_DARK} onClick={()=>{setTab(k);setErr(null);}}>{l}</Chip>)}
@@ -4032,14 +4078,14 @@ function InversionistasView({sucursalesRaw,ventasRaw,usuarioActual,setView}){
             <div style={{display:"flex",justifyContent:"space-between"}}><span style={{color:GRIS_TEXT}}>Descuentos</span><strong>{fmtMXN(pDatos.descuentos)}</strong></div>
             <div style={{display:"flex",justifyContent:"space-between"}}><span style={{color:GRIS_TEXT}}>Venta total</span><strong>{fmtMXN(pDatos.venta_total)}</strong></div>
             <div style={{display:"flex",justifyContent:"space-between"}}><span style={{color:GRIS_TEXT}}>Venta neta sin IVA</span><strong>{fmtMXN(pDatos.venta_neta)}</strong></div>
-            <div style={{borderTop:"1px solid #F0F0F0",marginTop:8,paddingTop:8,fontSize:12,color:GRIS_MED}}>
+            <div style={{borderTop:"1px solid #F3D9DF",marginTop:8,paddingTop:8,fontSize:12,color:GRIS_MED}}>
               Efectivo capturado en el app este mes: <strong>{fmtMXN(efectivoMes)}</strong>
               {pDatos.venta_total>0&&<> ({(efectivoMes/pDatos.venta_total*100).toFixed(0)}% de la venta total)</>}
             </div>
           </div>
         )}
         {yaExiste&&<div style={{...S.alertaBanner,marginTop:10}}>Ya hay venta guardada de este mes y tienda ({fmtMXN(num(yaExiste.venta_total))}). Si guardas, se reemplaza.</div>}
-        <button onClick={guardarParrot} disabled={!pDatos} style={{...S.btnPri,background:pDatos?ROSA:"#DDD",cursor:pDatos?"pointer":"default"}}>Guardar venta del mes</button>
+        <button onClick={guardarParrot} disabled={!pDatos} style={{...S.btnPri,background:pDatos?ROSA:"#EAC6CE",cursor:pDatos?"pointer":"default"}}>Guardar venta del mes</button>
         <ST>Meses guardados</ST>
         {vm.length===0&&<Empty>Aún no se ha subido ningún mes</Empty>}
         {vm.map(v=><Fila key={v.id} titulo={`${monthLabel(v.mes)} · ${sucName(v.sucursal_id)}`}
@@ -4070,48 +4116,41 @@ function GastoRow({g,onDelete,onEdit,inusual,canEdit,canSeeNumbers=true,sucursal
   const[confirm,setConfirm]=useState(false);
   const[showFoto,setShowFoto]=useState(false);
   const isPendiente=g.tipo_pago==="credito"&&!g.pagado;
-  const isVencido=isPendiente&&g.fecha_vencimiento&&g.fecha_vencimiento<new Date().toISOString().slice(0,10);
+  const isVencido=isPendiente&&g.fecha_vencimiento&&g.fecha_vencimiento<todayISO();
+  const etiqueta=(txt,fuerte)=><span style={{fontSize:11,background:fuerte?ROSA:"#FDEEF1",color:fuerte?BLANCO:ROSA_DARK,borderRadius:6,padding:"2px 7px",fontWeight:700}}>{txt}</span>;
+  const lnk={fontSize:12.5,fontWeight:700,color:ROSA,background:"none",border:"none",cursor:"pointer",padding:"6px 0",fontFamily:"inherit"};
   return(
-    <div style={{...S.card,border:isVencido?"1.5px solid #EF9A9A":inusual?`1.5px solid ${AMBAR}`:"1.5px solid transparent",marginBottom:8}}>
+    <div style={{background:BLANCO,borderRadius:14,padding:"12px 14px",border:`1px solid ${isVencido?ROSA:LINEA}`,marginBottom:8}}>
       <div style={{display:"flex",alignItems:"flex-start",gap:12}}>
-        <div style={{...S.catEmoji,background:cat.color+"22",color:cat.color,flexShrink:0}}>{cat.emoji}</div>
         <div style={{flex:1,minWidth:0}}>
           <div style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
-            <span style={{fontWeight:700,fontSize:14}}>{g.concepto}</span>
-            {sucursalLabel&&<span style={{fontSize:10,background:sucursalLabel.bg,color:sucursalLabel.color,borderRadius:6,padding:"1px 6px",fontWeight:700}}>{sucursalLabel.emoji} {sucursalLabel.nombre}</span>}
-            {inusual&&<span style={{fontSize:10,background:AMBAR_BG,color:AMBAR,borderRadius:6,padding:"1px 6px",fontWeight:700}}>⚠️ alto</span>}
-            {isPendiente&&<span style={{fontSize:10,background:isVencido?"#FFEBEE":AMBAR_BG,color:isVencido?"#E53935":AMBAR,borderRadius:6,padding:"1px 6px",fontWeight:700}}>{isVencido?"🔴 vencido":"⏳ crédito"}</span>}
-            {g.pagado&&g.tipo_pago==="credito"&&<span style={{fontSize:10,background:VERDE_BG,color:VERDE,borderRadius:6,padding:"1px 6px",fontWeight:700}}>✓ pagado</span>}
+            <span style={{fontWeight:700,fontSize:14.5,color:GRIS_DARK}}>{g.concepto}</span>
+            {sucursalLabel&&etiqueta(sucursalLabel.nombre)}
+            {inusual&&etiqueta("monto alto")}
+            {isPendiente&&etiqueta(isVencido?"vencido":"a crédito",isVencido)}
+            {g.pagado&&g.tipo_pago==="credito"&&etiqueta("pagado")}
           </div>
-          <div style={{fontSize:11,color:GRIS_TEXT,marginTop:2}}>{g.fecha} · {g.forma}{g.quien?` · ${g.quien}`:""}</div>
-          {g.fecha_vencimiento&&isPendiente&&<div style={{fontSize:11,color:isVencido?"#E53935":AMBAR,fontWeight:600,marginTop:2}}>Vence: {g.fecha_vencimiento}</div>}
-          {g.nota&&<div style={{fontSize:11,color:"#C0C0C0",fontStyle:"italic"}}>{g.nota}</div>}
-          {g.foto&&<button onClick={()=>setShowFoto(!showFoto)} style={{fontSize:11,color:ROSA,background:"none",border:"none",cursor:"pointer",padding:0,marginTop:2}}>{showFoto?"▲ ocultar":"📎 ver ticket"}</button>}
+          <div style={{fontSize:12.5,color:GRIS_MED,marginTop:3}}>{fmtDia(g.fecha)} · {cat.label} · {g.forma}{g.quien?` · ${g.quien==="Andres"?"Andrés":g.quien}`:""}</div>
+          {g.fecha_vencimiento&&isPendiente&&<div style={{fontSize:12.5,color:ROSA,fontWeight:700,marginTop:2}}>Vence el {fmtDia(g.fecha_vencimiento)}</div>}
+          {g.nota&&<div style={{fontSize:12.5,color:GRIS_DARK,marginTop:3,whiteSpace:"pre-line"}}>{g.nota}</div>}
+          <div style={{display:"flex",gap:14,flexWrap:"wrap",marginTop:2}}>
+            {g.foto?<button onClick={()=>setShowFoto(!showFoto)} style={lnk}>{showFoto?"Ocultar ticket":"Ver ticket"}</button>
+              :<span style={{fontSize:12.5,color:GRIS_TEXT,padding:"6px 0"}}>Sin ticket</span>}
+            {canEdit&&<button onClick={()=>onEdit&&onEdit(g)} style={lnk}>Editar</button>}
+            {canEdit&&(confirm
+              ?<button onClick={()=>{onDelete(g.id);setConfirm(false);}} style={{...lnk,background:ROSA,color:BLANCO,borderRadius:8,padding:"6px 10px"}}>Sí, borrar</button>
+              :<button onClick={()=>setConfirm(true)} style={{...lnk,color:GRIS_MED}}>Borrar</button>)}
+          </div>
           {g.foto&&showFoto&&(
             g.foto.match(/\.pdf(\?|$)/i)
               ?<a href={g.foto} target="_blank" rel="noreferrer"
-                  style={{display:"flex",alignItems:"center",gap:6,marginTop:6,padding:"10px 12px",
-                    background:"#FFF8E1",borderRadius:8,border:"1px solid #FFE082",
-                    fontSize:12,fontWeight:700,color:AMBAR,textDecoration:"none"}}>
-                  📄 Abrir PDF del ticket
+                  style={{display:"block",marginTop:6,padding:"10px 12px",background:"#FDEEF1",borderRadius:8,border:`1px solid ${LINEA2}`,fontSize:13,fontWeight:700,color:ROSA,textDecoration:"none"}}>
+                  Abrir PDF del ticket
                 </a>
-              :<img src={g.foto} alt="ticket" style={{width:"100%",borderRadius:8,marginTop:6,objectFit:"cover",maxHeight:140}}/>
+              :<img src={g.foto} alt="Ticket" style={{width:"100%",borderRadius:8,marginTop:6,objectFit:"cover",maxHeight:160}}/>
           )}
         </div>
-        <div style={{display:"flex",flexDirection:"column",alignItems:"flex-end",gap:4,marginLeft:4}}>
-          {canSeeNumbers&&<div style={{fontWeight:900,color:cat.color,fontSize:15}}>{fmtMXN(g.monto)}</div>}
-          {canEdit?(
-            <div style={{display:"flex",gap:4}}>
-              <button onClick={()=>onEdit&&onEdit(g)} style={{fontSize:12,color:AZUL,background:"none",border:"none",cursor:"pointer"}}>✏️</button>
-              {confirm
-                ?<button onClick={()=>{onDelete(g.id);setConfirm(false);}} style={{fontSize:10,color:"#FFF",background:"#E53935",border:"none",borderRadius:6,padding:"3px 8px",cursor:"pointer",fontWeight:700}}>¿Borrar?</button>
-                :<button onClick={()=>setConfirm(true)} style={{fontSize:12,color:"#CCC",background:"none",border:"none",cursor:"pointer"}}>🗑</button>
-              }
-            </div>
-          ):(
-            <div style={{fontSize:9,color:"#CCC",fontWeight:600,marginTop:2}}>🔒</div>
-          )}
-        </div>
+        {canSeeNumbers&&<div style={{fontFamily:LILITA,color:ROSA_DARK,fontSize:17,flexShrink:0}}>{fmtMXN(g.monto)}</div>}
       </div>
     </div>
   );
@@ -4123,7 +4162,7 @@ function avisoFlotante(texto,accion,fn){
   const d=document.createElement("div");d.id="lf-aviso";
   d.style.cssText="position:fixed;left:16px;right:16px;bottom:90px;max-width:480px;margin:0 auto;background:#1A1A1A;color:#fff;border-radius:14px;padding:13px 16px;font:600 14px system-ui,sans-serif;display:flex;align-items:center;gap:12px;z-index:9999;box-shadow:0 10px 30px rgba(0,0,0,.35)";
   const t=document.createElement("span");t.textContent=texto;t.style.flex="1";d.appendChild(t);
-  if(accion&&fn){const b=document.createElement("button");b.textContent=accion;b.style.cssText="background:#E8175D;color:#fff;border:none;border-radius:10px;padding:8px 14px;font-weight:800;font-size:13px;cursor:pointer";
+  if(accion&&fn){const b=document.createElement("button");b.textContent=accion;b.style.cssText="background:#A6182E;color:#fff;border:none;border-radius:10px;padding:8px 14px;font-weight:800;font-size:13px;cursor:pointer";
     b.onclick=()=>{d.remove();fn();};d.appendChild(b);}
   document.body.appendChild(d);setTimeout(()=>{if(d.parentNode)d.remove();},accion?7000:3000);
 }
@@ -4133,9 +4172,9 @@ function BorrarEnEditar({onBorrar}){
   return seguro
     ?<div style={{display:"flex",gap:10,marginTop:12}}>
         <button onClick={()=>setSeguro(false)} style={{...S.btnSec,flex:1,marginTop:0}}>Cancelar</button>
-        <button onClick={onBorrar} style={{...S.btnPri,flex:1,marginTop:0,background:"#E53935"}}>🗑 Sí, borrar</button>
+        <button onClick={onBorrar} style={{...S.btnPri,flex:1,marginTop:0,background:"#A6182E"}}>Sí, borrar</button>
       </div>
-    :<button onClick={()=>setSeguro(true)} style={{width:"100%",marginTop:12,padding:"14px 0",borderRadius:14,border:"1.5px solid #EF9A9A",background:"#fff",color:"#E53935",fontWeight:800,fontSize:15,cursor:"pointer",fontFamily:"inherit"}}>🗑 Borrar este gasto</button>;
+    :<button onClick={()=>setSeguro(true)} style={{width:"100%",marginTop:12,padding:"14px 0",borderRadius:14,border:"1.5px solid #EAC6CE",background:"#fff",color:"#A6182E",fontWeight:800,fontSize:15,cursor:"pointer",fontFamily:"inherit"}}>Borrar este gasto</button>;
 }
 
 // Papelera: gastos borrados de los últimos 60 días, con quién lo borró, y botón para recuperarlos
@@ -4148,7 +4187,7 @@ function Papelera({sb,onBack,onRecuperar,mkSucLabel,cats}){
   };
   useEffect(()=>{cargar();},[]);
   return(
-    <Screen title="🗑 Papelera" onBack={onBack}>
+    <Screen title="Papelera" onBack={onBack}>
       <div style={{fontSize:13,color:GRIS_TEXT,margin:"4px 0 14px",lineHeight:1.5}}>Lo que se borra queda aquí 60 días. No cuenta en totales ni en pagos. Si se borró por error, dale <b>Recuperar</b>.</div>
       {lista===null&&<Empty>Cargando…</Empty>}
       {lista&&lista.length===0&&<Empty>No hay nada borrado</Empty>}
@@ -4158,23 +4197,23 @@ function Papelera({sb,onBack,onRecuperar,mkSucLabel,cats}){
           <div style={{flex:1,minWidth:0}}>
             <div style={{fontWeight:700,fontSize:14}}>{g.concepto} <span style={{fontWeight:900,color:cat.color}}>{fmtMXN(g.monto)}</span></div>
             <div style={{fontSize:11,color:GRIS_TEXT}}>{g.fecha}{su?" · "+su.nombre:""}{g.quien?" · "+g.quien:""}</div>
-            <div style={{fontSize:11,color:"#E53935"}}>Borrado por {g.borrado_por||"—"} · {String(g.borrado_at).slice(0,16).replace("T"," ")}</div>
+            <div style={{fontSize:11,color:"#A6182E"}}>Borrado por {g.borrado_por||"—"} · {String(g.borrado_at).slice(0,16).replace("T"," ")}</div>
           </div>
-          <button onClick={async()=>{await onRecuperar(g.id);cargar();}} style={{background:VERDE_BG,color:VERDE,border:"1.5px solid #A5D6A7",borderRadius:10,padding:"8px 12px",fontWeight:800,fontSize:12,cursor:"pointer"}}>↩︎ Recuperar</button>
+          <button onClick={async()=>{await onRecuperar(g.id);cargar();}} style={{background:VERDE_BG,color:VERDE,border:"1.5px solid #EAC6CE",borderRadius:10,padding:"8px 12px",fontWeight:800,fontSize:12,cursor:"pointer"}}>↩︎ Recuperar</button>
         </div>;})}
     </Screen>
   );
 }
 
-function ExportBtn({onClick,label="📥 Excel"}){
-  return<button onClick={onClick} style={{display:"flex",alignItems:"center",gap:4,background:VERDE_BG,color:VERDE,border:"1.5px solid #A5D6A7",borderRadius:10,padding:"6px 12px",fontSize:12,fontWeight:700,cursor:"pointer"}}>{label}</button>;
+function ExportBtn({onClick,label="Excel"}){
+  return<button onClick={onClick} style={{display:"flex",alignItems:"center",gap:4,background:VERDE_BG,color:VERDE,border:"1.5px solid #EAC6CE",borderRadius:10,padding:"6px 12px",fontSize:12,fontWeight:700,cursor:"pointer"}}>{label}</button>;
 }
 function Chip({children,active,color,onClick}){
-  return<button onClick={onClick} style={{padding:"8px 14px",borderRadius:20,border:"none",background:active?color:"#F0F0F0",color:active?"#FFF":"#555",fontSize:13,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>{children}</button>;
+  return<button onClick={onClick} style={{padding:"0 14px",minHeight:44,borderRadius:22,border:`1.5px solid ${active?ROSA:LINEA2}`,background:active?ROSA:BLANCO,color:active?BLANCO:GRIS_DARK,fontSize:13.5,fontWeight:active?700:600,cursor:"pointer",fontFamily:"inherit"}}>{children}</button>;
 }
-function FL({children}){return<div style={{fontSize:11,fontWeight:800,color:GRIS_TEXT,marginTop:18,marginBottom:6,textTransform:"uppercase",letterSpacing:0.6}}>{children}</div>;}
-function ST({children}){return<div style={{fontSize:12,fontWeight:800,color:GRIS_MED,margin:"20px 0 10px",textTransform:"uppercase",letterSpacing:0.8}}>{children}</div>;}
-function Empty({children}){return<div style={{textAlign:"center",color:"#CCC",fontSize:15,padding:"40px 0"}}>{children}</div>;}
+function FL({children}){return<div style={{fontSize:12.5,fontWeight:600,color:GRIS_MED,marginTop:16,marginBottom:6}}>{children}</div>;}
+function ST({children}){return<div style={{fontFamily:LILITA,fontSize:17,color:ROSA_DARK,margin:"20px 0 8px"}}>{children}</div>;}
+function Empty({children}){return<div style={{textAlign:"center",color:"#C58E99",fontSize:15,padding:"40px 0"}}>{children}</div>;}
 function NavBtn({icon,label,onClick}){
   return<button onClick={onClick} style={{flex:1,display:"flex",flexDirection:"column",alignItems:"center",padding:"10px 0 16px",background:"none",border:"none",cursor:"pointer",color:GRIS_MED}}>
     <span style={{fontSize:24}}>{icon}</span><span style={{fontSize:10,marginTop:2,fontWeight:600}}>{label}</span>
@@ -4196,7 +4235,7 @@ const S={
   heroCard:{background:`linear-gradient(135deg,${ROSA},${ROSA_DARK})`,borderRadius:18,padding:"22px 20px",color:BLANCO,marginBottom:20,boxShadow:"0 8px 28px rgba(166,24,46,0.22)"},
   fabBig:{display:"flex",alignItems:"center",justifyContent:"center",gap:10,width:"100%",padding:"18px 0",color:BLANCO,border:"none",borderRadius:18,cursor:"pointer",background:`linear-gradient(135deg,${ROSA},${ROSA_DARK})`,boxShadow:"0 8px 24px rgba(166,24,46,0.35)",fontSize:16,fontWeight:700,fontFamily:"inherit"},
   fabMini:{flex:1,display:"flex",alignItems:"center",justifyContent:"center",gap:8,padding:"14px 0",color:BLANCO,border:"none",borderRadius:16,cursor:"pointer",fontSize:13,fontWeight:700,fontFamily:"inherit"},
-  bottomNav:{position:"fixed",bottom:0,left:"50%",transform:"translateX(-50%)",width:"100%",maxWidth:430,background:BLANCO,borderTop:"1px solid #F0F0F0",display:"flex",boxShadow:"0 -4px 20px rgba(0,0,0,0.07)",zIndex:100},
+  bottomNav:{position:"fixed",bottom:0,left:"50%",transform:"translateX(-50%)",width:"100%",maxWidth:430,background:BLANCO,borderTop:"1px solid #F3D9DF",display:"flex",boxShadow:"0 -4px 20px rgba(0,0,0,0.07)",zIndex:100},
   screenHeader:{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"10px 16px",background:BLANCO,borderBottom:`1px solid ${LINEA}`,position:"sticky",top:0,zIndex:10},
   screenTitle:{fontFamily:LILITA,fontWeight:400,fontSize:19,color:ROSA_DARK},
   backBtn:{width:44,height:44,borderRadius:12,background:GRIS_LIGHT,border:"none",cursor:"pointer",fontSize:26,color:ROSA_DARK,display:"flex",alignItems:"center",justifyContent:"center"},
@@ -4205,17 +4244,17 @@ const S={
   chipRow:{display:"flex",flexWrap:"wrap",gap:8},
   input:{width:"100%",padding:"13px 14px",border:`1.5px solid ${LINEA2}`,borderRadius:13,fontSize:15,color:GRIS_DARK,background:BLANCO,outline:"none",boxSizing:"border-box",fontFamily:"inherit"},
   btnPri:{width:"100%",padding:"17px 0",color:BLANCO,border:"none",borderRadius:14,cursor:"pointer",fontSize:16,fontWeight:800,marginTop:24,fontFamily:"inherit",boxShadow:"0 6px 20px rgba(166,24,46,0.28)",transition:"background 0.3s"},
-  btnSec:{width:"100%",padding:"13px 0",color:GRIS_MED,border:"1.5px solid #E0E0E0",borderRadius:13,cursor:"pointer",fontSize:14,fontWeight:700,background:GRIS_LIGHT,fontFamily:"inherit"},
-  card:{background:BLANCO,borderRadius:14,padding:"12px 14px",boxShadow:"0 2px 8px rgba(0,0,0,0.05)"},
+  btnSec:{width:"100%",padding:"13px 0",color:GRIS_MED,border:"1.5px solid #EAC6CE",borderRadius:13,cursor:"pointer",fontSize:14,fontWeight:700,background:GRIS_LIGHT,fontFamily:"inherit"},
+  card:{background:BLANCO,borderRadius:14,padding:"12px 14px",border:`1px solid ${LINEA}`},
   catRow:{display:"flex",alignItems:"center",gap:12,background:BLANCO,borderRadius:14,padding:"12px 14px",marginBottom:8,boxShadow:"0 2px 8px rgba(0,0,0,0.04)"},
   catEmoji:{width:42,height:42,borderRadius:12,display:"flex",alignItems:"center",justifyContent:"center",fontSize:20},
   personaRow:{display:"flex",alignItems:"center",gap:12,background:BLANCO,borderRadius:14,padding:"12px 14px",marginBottom:8,boxShadow:"0 2px 8px rgba(0,0,0,0.04)"},
   personaAvatar:{width:38,height:38,borderRadius:"50%",background:`${ROSA}22`,color:ROSA,display:"flex",alignItems:"center",justifyContent:"center",fontWeight:900,fontSize:16,flexShrink:0},
   monthCard:{display:"flex",justifyContent:"space-between",alignItems:"center",width:"100%",background:BLANCO,border:"none",borderRadius:16,padding:"18px 18px",marginBottom:10,cursor:"pointer",boxShadow:"0 2px 10px rgba(0,0,0,0.06)",textAlign:"left",fontFamily:"inherit"},
-  dashCard:{background:BLANCO,borderRadius:14,padding:"14px 12px",boxShadow:"0 2px 8px rgba(0,0,0,0.05)"},
+  dashCard:{background:BLANCO,borderRadius:14,padding:"14px 12px",border:`1px solid ${LINEA}`},
   actionBtn:{padding:"11px 0",borderRadius:12,border:"1.5px solid",cursor:"pointer",fontSize:13,fontWeight:700,fontFamily:"inherit",textAlign:"center"},
   alertaBanner:{background:AMBAR_BG,color:AMBAR,borderRadius:10,padding:"10px 14px",fontSize:13,fontWeight:700,border:`1px solid ${AMBAR}`},
-  errorBanner:{background:"#FFEBEE",color:"#C62828",borderRadius:10,padding:"10px 14px",fontSize:13,fontWeight:700,marginTop:8,border:"1px solid #EF9A9A"},
+  errorBanner:{background:"#FDEEF1",color:"#A6182E",borderRadius:10,padding:"10px 14px",fontSize:13,fontWeight:700,marginTop:8,border:"1px solid #EAC6CE"},
   infoBox:{background:AZUL_BG,color:AZUL,borderRadius:10,padding:"10px 14px",fontSize:13,fontWeight:600},
 };
 
@@ -4258,33 +4297,33 @@ function EditableVentasDias({diasPendientes,ventas,rForm,setRForm,setSelVentaDia
         const isEditing=editando===fecha;
         const wasSaved=savedFecha===fecha;
         return(
-          <div key={fecha} style={{borderRadius:14,border:`2px solid ${wasSaved?"#A5D6A7":isEditing?AZUL:sel?VERDE:"#E0E0E0"}`,
+          <div key={fecha} style={{borderRadius:14,border:`2px solid ${wasSaved?"#EAC6CE":isEditing?AZUL:sel?VERDE:"#EAC6CE"}`,
             background:wasSaved?VERDE_BG:isEditing?AZUL_BG:sel?VERDE_BG:BLANCO,
             padding:"12px 14px",marginBottom:8,transition:"all 0.2s"}}>
             <div style={{display:"flex",alignItems:"center",gap:8}}>
               <button onClick={()=>!isEditing&&setRForm(f=>({...f,selDias:sel?f.selDias.filter(d=>d!==fecha):[...f.selDias,fecha]}))}
                 style={{flex:1,background:"none",border:"none",cursor:"pointer",textAlign:"left",fontFamily:"inherit",padding:0}}>
                 <div style={{fontWeight:700,fontSize:14,color:wasSaved?VERDE:isEditing?AZUL:sel?VERDE:GRIS_DARK}}>
-                  {wasSaved?"✅ ":""}{fecha}
+                  {wasSaved?"":""}{fecha}
                 </div>
                 <div style={{fontSize:11,color:GRIS_TEXT,marginTop:2}}>
                   {v?`Registró: ${v.quien||"—"} · `:"Sin registro · "}
-                  <strong style={{color:v?VERDE:"#E53935"}}>{v?fmtMXN(efectivoEsperado(v)):"$0"}</strong>
-                  {num(v?.salidas)>0&&<span style={{color:"#E53935"}}> (−{fmtMXN(num(v.salidas))} de salidas)</span>}
+                  <strong style={{color:v?VERDE:"#A6182E"}}>{v?fmtMXN(efectivoEsperado(v)):"$0"}</strong>
+                  {num(v?.salidas)>0&&<span style={{color:"#A6182E"}}> (−{fmtMXN(num(v.salidas))} de salidas)</span>}
                 </div>
               </button>
               <button onClick={()=>{
                 if(isEditing){setEditando(null);setNuevoMonto("");setNuevoQuien("");}
                 else{setEditando(fecha);setNuevoMonto(v?.efectivo?String(v.efectivo):"");setNuevoQuien(v?.quien||"");}
-              }} style={{background:isEditing?"#FFEBEE":GRIS_LIGHT,border:"none",borderRadius:8,
+              }} style={{background:isEditing?"#FDEEF1":GRIS_LIGHT,border:"none",borderRadius:8,
                 padding:"6px 10px",cursor:"pointer",fontSize:12,
-                color:isEditing?"#E53935":AZUL,fontWeight:700}}>
+                color:isEditing?"#A6182E":AZUL,fontWeight:700}}>
                 {isEditing?"✕ Cancelar":"✏️ Editar"}
               </button>
             </div>
 
             {isEditing&&(
-              <div style={{marginTop:12,paddingTop:12,borderTop:"1px solid #E8E8E8"}}>
+              <div style={{marginTop:12,paddingTop:12,borderTop:"1px solid #EAC6CE"}}>
                 <div style={{fontSize:10,fontWeight:800,color:AZUL,marginBottom:6,textTransform:"uppercase",letterSpacing:0.5}}>
                   Corregir monto del {fecha}
                 </div>
@@ -4301,8 +4340,8 @@ function EditableVentasDias({diasPendientes,ventas,rForm,setRForm,setSelVentaDia
                   {EQUIPO.map(p=>(
                     <button key={p} onClick={()=>setNuevoQuien(p)}
                       style={{padding:"6px 12px",borderRadius:16,border:"none",
-                        background:nuevoQuien===p?AZUL:"#F0F0F0",
-                        color:nuevoQuien===p?BLANCO:"#555",
+                        background:nuevoQuien===p?AZUL:"#F3D9DF",
+                        color:nuevoQuien===p?BLANCO:"#6E4A51",
                         fontSize:12,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>
                       {p}
                     </button>
@@ -4312,7 +4351,7 @@ function EditableVentasDias({diasPendientes,ventas,rForm,setRForm,setSelVentaDia
                   style={{width:"100%",padding:"12px 0",color:BLANCO,border:"none",borderRadius:12,
                     cursor:"pointer",fontSize:14,fontWeight:800,fontFamily:"inherit",
                     background:saving?GRIS_MED:AZUL,opacity:!nuevoMonto?0.4:1}}>
-                  {saving?"⏳ Guardando…":"💾 Guardar corrección"}
+                  {saving?"Guardando…":"Guardar corrección"}
                 </button>
               </div>
             )}

@@ -42,3 +42,11 @@ Las **11 categorías hardcoded** ahora viven en una tabla de Supabase y se admin
 - Registrar gasto rápido: monto, tienda (siempre se elige), proveedor; la categoría y la forma de pago se proponen con lo último de ese proveedor. Botón de guardar fijo abajo.
 - Menú "Más": por pagar, tendencias, Groventia Group, ajustes, papelera y cerrar sesión.
 - La fecha de "hoy" ahora es la de Ciudad de México (antes, después de las 6 pm tomaba el día siguiente).
+
+## 30-nov-2026 · Rediseño, etapa 2
+- Nota siempre a la vista en Registrar gasto (antes estaba detrás de un botón).
+- Toda la app con la paleta de la marca: fuera verdes, azules, ámbar y colores por tienda o categoría; sin emojis en botones y títulos.
+- Renglón de gasto nuevo: fecha legible ("lun 30 nov"), categoría, nota visible, "Sin ticket", Editar y Borrar con texto.
+- Recolección: botón para aprobar de un jalón las que cuadran (las que traen faltante se revisan una por una) e historial del mes con "Ver meses anteriores".
+- Venta, compra de fresa y merma: quien registra ya viene puesto (quien entró) y solo aparecen Andrés, José Luis y Apolo.
+- Montos negativos como "−$150,205" y sin decimales de más.
